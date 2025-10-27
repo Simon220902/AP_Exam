@@ -79,9 +79,13 @@ lColour = lexeme $
       c2 <- lHexDigit
       pure $ hexToDigit c1 * 16 + hexToDigit c2
 
-lInteger :: Parser Integer
-lInteger =
-  lexeme $ read <$> some (satisfy isDigit) <* notFollowedBy (satisfy isAlphaNum)
+lInt :: Parser Int
+lInt = lexeme $ do
+  maybeMinus <- optional (char '-')
+  num <- read <$> some (satisfy isDigit) <* notFollowedBy (satisfy isAlphaNum)
+  case maybeMinus of
+    Just _ -> pure (- num)
+    Nothing -> pure num
 
 lString :: String -> Parser ()
 lString s = lexeme $ void $ chunk s
@@ -96,18 +100,18 @@ pSize = do
       [ do
           lKeyword "height"
           lString "="
-          h <- fromInteger <$> lInteger
+          h <- lInt
           lKeyword "width"
           lString "="
-          w <- fromInteger <$> lInteger
+          w <- lInt
           pure (h, w),
         do
           lKeyword "width"
           lString "="
-          w <- fromInteger <$> lInteger
+          w <- lInt
           lKeyword "height"
           lString "="
-          h <- fromInteger <$> lInteger
+          h <- lInt
           pure (h, w)
       ]
   pure $ Config {cfgHeight = h, cfgWidth = w, cfgParams = defaultParams, cfgStrategies = []}
@@ -118,39 +122,39 @@ pParam params =
     [ do
         lKeyword "startHP"
         lString "="
-        x <- fromInteger <$> lInteger
+        x <- lInt
         pure $ params {startHP = x},
       do
         lKeyword "invReproductionChance"
         lString "="
-        x <- fromInteger <$> lInteger
+        x <- lInt
         pure $ params {invReproductionChance = x},
       do
         lKeyword "maxHP"
         lString "="
-        x <- fromInteger <$> lInteger
+        x <- lInt
         pure $ params {maxHP = x},
       do
         lKeyword "lifespan"
         lString "="
-        x <- fromInteger <$> lInteger
+        x <- lInt
         pure $ params {lifespan = x},
       do
         lKeyword "invDensity"
         lString "="
-        x <- fromInteger <$> lInteger
+        x <- lInt
         pure $ params {invDensity = x},
       do
         lKeyword "payoffs"
         lString "="
         lString "("
-        a <- fromInteger <$> lInteger
+        a <- lInt
         lString ","
-        b <- fromInteger <$> lInteger
+        b <- lInt
         lString ","
-        c <- fromInteger <$> lInteger
+        c <- lInt
         lString ","
-        d <- fromInteger <$> lInteger
+        d <- lInt
         lString ")"
         pure $ params {payoffs = (a,b,c,d)}
     ]
