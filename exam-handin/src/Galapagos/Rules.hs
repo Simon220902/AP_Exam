@@ -28,6 +28,7 @@ import APL.Monad (EvalM, EvalOp (..), FinchID, Free (..))
 import BlockAutomaton.Rules
 import System.Random (StdGen, mkStdGen, uniform, uniformR)
 import Prelude hiding (interact)
+import Control.Monad (void)
 
 type HP = Int
 
@@ -96,18 +97,16 @@ data Finch = Finch
     -- The expression that is evaluated to produce the strategy.
     finchStrategyExp :: Exp
   }
+
 newFinch :: Params -> Int -> Colour -> Exp -> Finch
-newFinch params fid colour exp =
+newFinch params fid colour e =
   Finch
     { finchID = fid,
       finchHP = startHP params,
       finchRoundsLeft = lifespan params,
-      -- The colour is used for visualisation, but has no semantic significance.
       finchColour = colour,
-      -- The current strategy.
-      finchStrategy = do {_ <- eval envEmpty exp ; pure ()},
-      -- The expression that is evaluated to produce the strategy.
-      finchStrategyExp = exp
+      finchStrategy = void $ eval envEmpty e,
+      finchStrategyExp = e
     }
 
 
@@ -122,12 +121,12 @@ initial :: Int -> Config -> (Int, Int) -> CellState
 initial s conf (i, j) = -- fugly
   let r = mkStdGen (s + i * 10000 + j)
       (mf, r') =
-        let (roll, r') = uniformR (1, invDensity params) r in
+        let (roll, r'') = uniformR (1, invDensity params) r in
           if 1 == roll then
             let (_, c, e) = strategies !! ((i+j) `mod` length strategies)
-                (fid, r'') = uniformR (1, maxBound) r' -- FID \in {1, ..., maxBound :: Int}
-            in (Just (newFinch params fid c e), r'')
-          else (Nothing, r')
+                (fid, r''') = uniform r''
+            in (Just (newFinch params fid c e), r''')
+          else (Nothing, r'')
   in CellState
       { cellFinch = mf,
         cellRNG = r'
@@ -138,73 +137,49 @@ initial s conf (i, j) = -- fugly
 
 reproduce :: Params -> (CellState, CellState) -> (CellState, CellState)
 reproduce params (cell1, cell2) =
-  case cellFinch cell1 of
-    Just f1 ->
-      case cellFinch cell2 of
-        Just _f2 -> (cell1, cell2)
-        Nothing ->
-          let (roll, r') = uniformR (1, invReproductionChance params) (cellRNG cell2)
-          in
-            if 1 == roll then
-              let (fid, r'') = uniformR (1, maxBound) r'
-              in (cell1, cell2 {cellRNG = r'', cellFinch = Just $ newFinch params fid (finchColour f1) (finchStrategyExp f1)})
-            else (cell1, cell2 {cellRNG = r'})
-    Nothing ->
-      case cellFinch cell2 of
-        Just f2 ->
-          let (roll, r') = uniformR (1, invReproductionChance params) (cellRNG cell1)
-          in
-            if 1 == roll then
-              let (fid, r'') = uniformR (1, maxBound) r'
-              in (cell1 {cellRNG = r'', cellFinch = Just $ newFinch params fid (finchColour f2) (finchStrategyExp f2)}, cell2)
-            else (cell1 {cellRNG = r'}, cell2)
-        Nothing -> (cell1, cell2)
+  case (cellFinch cell1, cellFinch cell2) of
+    (Just _, Just _) -> (cell1, cell2)
+    (Nothing, Nothing) -> (cell1, cell2)
+    (Just f1, Nothing) -> (cell1, newCell cell2 f1)
+    (Nothing, Just f2) -> (newCell cell1 f2, cell2)
+  where
+    newCell cell other_finch =
+      let (roll, r') = uniformR (1, invReproductionChance params) (cellRNG cell)
+      in
+        if 1 == roll then
+          let (fid, r'') = uniform r'
+          in cell {cellRNG = r'', cellFinch = Just $ newFinch params fid (finchColour other_finch) (finchStrategyExp other_finch)}
+        else cell {cellRNG = r'}
 
 meet :: Params -> (Finch, Finch) -> (Maybe Finch, Maybe Finch)
-meet params (a, b) = -- THIS IS HORRIBLE :O
-  case finchStrategy a of
-    Free (MeetOp af) ->
-      case finchStrategy b of
-        Free (MeetOp bf) ->
-          case af $ finchID b of
-            Free (IgnoreOp ai) ->
-              case bf $ finchID a of
-                Free (IgnoreOp bi) ->
-                  let af' = ai False
-                      bf' = bi False
-                      (aHPDelta, bHPDelta) = payoff params False False
-                  in
-                    (Just (a {finchHP = finchHP a + aHPDelta, finchStrategy = af'}),
-                     Just (b {finchHP = finchHP b + bHPDelta, finchStrategy = bf'}))
-                Free (GroomOp bg) ->
-                  let af' = ai True
-                      bf' = bg False
-                      (aHPDelta, bHPDelta) = payoff params False True
-                  in
-                    (Just (a {finchHP = finchHP a + aHPDelta, finchStrategy = af'}),
-                     Just (b {finchHP = finchHP b + bHPDelta, finchStrategy = bf'}))
-                _ -> (Nothing, Just b)
-            Free (GroomOp ag) ->
-              case bf $ finchID a of
-                Free (IgnoreOp bi) ->
-                  let af' = ag False
-                      bf' = bi True
-                      (aHPDelta, bHPDelta) = payoff params True False
-                  in
-                    (Just (a {finchHP = maxHP' (finchHP a + aHPDelta), finchStrategy = af'}),
-                     Just (b {finchHP = maxHP' (finchHP b + bHPDelta), finchStrategy = bf'}))
-                Free (GroomOp bg) ->
-                  let af' = ag True
-                      bf' = bg True
-                      (aHPDelta, bHPDelta) = payoff params True True
-                  in
-                    (Just (a {finchHP = maxHP' (finchHP a + aHPDelta), finchStrategy = af'}),
-                     Just (b {finchHP = maxHP' (finchHP b + bHPDelta), finchStrategy = bf'}))
-                _ -> (Nothing, Just b)
-            _ -> (Nothing, Just b)
-        _ -> (Just a, Nothing)
-    _ -> (Nothing, Just b) -- I think I need to return nothing nothing if they both misbehave.
-  where maxHP' = max (maxHP params)
+meet params (a, b) =
+  case (finchStrategy a, finchStrategy b) of
+    (Free (MeetOp af), Free (MeetOp bf)) ->
+      let maybe_fa =
+            case af $ finchID b of
+              Free (GroomOp fa) -> Just (True, fa)
+              Free (IgnoreOp fa) -> Just (False, fa)
+              _ -> Nothing
+          maybe_fb =
+            case bf $ finchID a of
+              Free (GroomOp fb) -> Just (True, fb)
+              Free (IgnoreOp fb) -> Just (False, fb)
+              _ -> Nothing
+      in
+        case (maybe_fa, maybe_fb) of
+          (Just (groom_a, fa), Just (groom_b, fb)) ->
+            let (aDelta, bDelta) = payoff params groom_a groom_b
+            in
+              (
+                Just (a {finchHP = max (maxHP params) (finchHP a + aDelta), finchStrategy = fa groom_b}),
+                Just (b {finchHP = max (maxHP params) (finchHP b + bDelta), finchStrategy = fb groom_a})
+              )
+          (Nothing, Just _) -> (Nothing, Just b)
+          (Just _, Nothing) -> (Just a, Nothing)
+          _ -> (Nothing, Nothing)
+    (Free (MeetOp _), _) -> (Just a, Nothing)
+    (_, Free (MeetOp _)) -> (Nothing, Just b)
+    _ -> (Nothing, Nothing)
 
 groom :: Params -> (CellState, CellState) -> (CellState, CellState)
 groom params (cell1, cell2) =
