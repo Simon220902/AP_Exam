@@ -160,7 +160,6 @@ reproduce params (cell1, cell2) =
             else (cell1 {cellRNG = r'}, cell2)
         Nothing -> (cell1, cell2)
 
-
 meet :: Params -> (Finch, Finch) -> (Maybe Finch, Maybe Finch)
 meet params (a, b) = -- THIS IS HORRIBLE :O
   case finchStrategy a of
@@ -217,7 +216,6 @@ groom params (cell1, cell2) =
           in (cell1 {cellFinch = mf1}, cell2 {cellFinch = mf2})
         Nothing -> (cell1, cell2)      
     Nothing -> (cell1, cell2)
-
 
 age :: CellState -> CellState
 age cell =
