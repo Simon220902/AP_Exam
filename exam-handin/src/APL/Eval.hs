@@ -28,8 +28,8 @@ envExtend v val env = (v, val) : env
 envLookup :: VName -> Env -> Maybe Val
 envLookup v env = lookup v env
 
-makeSet :: Eq a => [a] -> [a]
-makeSet xs = helper [] xs
+makeSet :: Ord a => [a] -> [a]
+makeSet xs = sort $ helper [] xs
   where
     helper past (now:future) =
       if elem now past then helper past future
@@ -124,19 +124,19 @@ eval env (Set es) = do
         v <- eval env e
         pure $ v:vs'      
       ) (pure []) es
-  pure $ ValSet $ makeSet $ sort vs
+  pure $ ValSet $ makeSet vs
 eval env (Union e1 e2) = do
   v1 <- eval env e1
   v2 <- eval env e2
   case (v1, v2) of
-    (ValSet vs1, ValSet vs2)-> pure $ ValSet $ makeSet $ sort $ vs1 ++ vs2
+    (ValSet vs1, ValSet vs2)-> pure $ ValSet $ makeSet $ vs1 ++ vs2
     _ -> failure "Invalid operands to union"
 eval env (Without e1 e2) = do
   v1 <- eval env e1
   v2 <- eval env e2
   case (v1, v2) of
     (ValSet vs1, ValSet vs2)->
-      pure $ ValSet $ makeSet $ sort $ filter (`notElem` vs2) vs1
+      pure $ ValSet $ makeSet $ filter (`notElem` vs2) vs1
     _ -> failure "Invalid operands to without"
 eval env (Elem e1 e2) = do
   v1 <- eval env e1
