@@ -111,7 +111,52 @@ reproduce :: Params -> (CellState, CellState) -> (CellState, CellState)
 reproduce = undefined
 
 meet :: Params -> (Finch, Finch) -> (Maybe Finch, Maybe Finch)
-meet = undefined
+meet params (a, b) = -- THIS IS HORRIBLE :O
+  case finchStrategy a of
+    Free (MeetOp af) ->
+      case finchStrategy b of
+        Free (MeetOp bf) ->
+          case af $ finchID b of
+            Free (IgnoreOp ai) ->
+              case bf $ finchID a of
+                Free (IgnoreOp bi) ->
+                  let af' = ai False
+                      bf' = bi False
+                      (aHPDelta, bHPDelta) = payoff params False False
+                  in
+                    (Just (a {finchHP = finchHP a + aHPDelta, finchStrategy = af'}),
+                     Just (b {finchHP = finchHP b + bHPDelta, finchStrategy = bf'}))
+                Free (GroomOp bg) ->
+                  let af' = ai True
+                      bf' = bg False
+                      (aHPDelta, bHPDelta) = payoff params False True
+                  in
+                    (Just (a {finchHP = finchHP a + aHPDelta, finchStrategy = af'}),
+                     Just (b {finchHP = finchHP b + bHPDelta, finchStrategy = bf'}))
+                _ -> (Nothing, Just b)
+            Free (GroomOp ag) ->
+              case bf $ finchID a of
+                Free (IgnoreOp bi) ->
+                  let af' = ag False
+                      bf' = bi True
+                      (aHPDelta, bHPDelta) = payoff params True False
+                  in
+                    (Just (a {finchHP = maxHP' (finchHP a + aHPDelta), finchStrategy = af'}),
+                     Just (b {finchHP = maxHP' (finchHP b + bHPDelta), finchStrategy = bf'}))
+                Free (GroomOp bg) ->
+                  let af' = ag True
+                      bf' = bg True
+                      (aHPDelta, bHPDelta) = payoff params True True
+                  in
+                    (Just (a {finchHP = maxHP' (finchHP a + aHPDelta), finchStrategy = af'}),
+                     Just (b {finchHP = maxHP' (finchHP b + bHPDelta), finchStrategy = bf'}))
+                _ -> (Nothing, Just b)
+            _ -> (Nothing, Just b)
+        _ -> (Just a, Nothing)
+    _ -> (Nothing, Just b) -- I think I need to return nothing nothing if they both misbehave.
+  where maxHP' = max (maxHP params)
+
+
 
 groom :: Params -> (CellState, CellState) -> (CellState, CellState)
 groom = undefined
