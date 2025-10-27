@@ -96,6 +96,20 @@ data Finch = Finch
     -- The expression that is evaluated to produce the strategy.
     finchStrategyExp :: Exp
   }
+newFinch :: Params -> Int -> Colour -> Exp -> Finch
+newFinch params fid colour exp =
+  Finch
+    { finchID = fid,
+      finchHP = startHP params,
+      finchRoundsLeft = lifespan params,
+      -- The colour is used for visualisation, but has no semantic significance.
+      finchColour = colour,
+      -- The current strategy.
+      finchStrategy = do {_ <- eval envEmpty exp ; pure ()},
+      -- The expression that is evaluated to produce the strategy.
+      finchStrategyExp = exp
+    }
+
 
 -- A cell contains a random number generator and may also contain a finch.
 data CellState = CellState
@@ -105,10 +119,47 @@ data CellState = CellState
 
 -- The first 'Int' is the 's' parameter for seeding the RNG.
 initial :: Int -> Config -> (Int, Int) -> CellState
-initial = undefined
+initial s conf (i, j) = -- fugly
+  let r = mkStdGen (s + i * 10000 + j)
+      (mf, r') =
+        let (roll, r') = uniformR (1, invDensity params) r in
+          if 1 == roll then
+            let (_, c, e) = strategies !! ((i+j) `mod` length strategies)
+                (fid, r'') = uniformR (1, maxBound) r' -- FID \in {1, ..., maxBound :: Int}
+            in (Just (newFinch params fid c e), r'')
+          else (Nothing, r')
+  in CellState
+      { cellFinch = mf,
+        cellRNG = r'
+      }
+  where
+    params = cfgParams conf
+    strategies = cfgStrategies conf
 
 reproduce :: Params -> (CellState, CellState) -> (CellState, CellState)
-reproduce = undefined
+reproduce params (cell1, cell2) =
+  case cellFinch cell1 of
+    Just f1 ->
+      case cellFinch cell2 of
+        Just _f2 -> (cell1, cell2)
+        Nothing ->
+          let (roll, r') = uniformR (1, invReproductionChance params) (cellRNG cell2)
+          in
+            if 1 == roll then
+              let (fid, r'') = uniformR (1, maxBound) r'
+              in (cell1, cell2 {cellRNG = r'', cellFinch = Just $ newFinch params fid (finchColour f1) (finchStrategyExp f1)})
+            else (cell1, cell2 {cellRNG = r'})
+    Nothing ->
+      case cellFinch cell2 of
+        Just f2 ->
+          let (roll, r') = uniformR (1, invReproductionChance params) (cellRNG cell1)
+          in
+            if 1 == roll then
+              let (fid, r'') = uniformR (1, maxBound) r'
+              in (cell1 {cellRNG = r'', cellFinch = Just $ newFinch params fid (finchColour f2) (finchStrategyExp f2)}, cell2)
+            else (cell1 {cellRNG = r'}, cell2)
+        Nothing -> (cell1, cell2)
+
 
 meet :: Params -> (Finch, Finch) -> (Maybe Finch, Maybe Finch)
 meet params (a, b) = -- THIS IS HORRIBLE :O
@@ -156,16 +207,31 @@ meet params (a, b) = -- THIS IS HORRIBLE :O
     _ -> (Nothing, Just b) -- I think I need to return nothing nothing if they both misbehave.
   where maxHP' = max (maxHP params)
 
-
-
 groom :: Params -> (CellState, CellState) -> (CellState, CellState)
-groom = undefined
+groom params (cell1, cell2) =
+  case cellFinch cell1 of
+    Just f1 ->
+      case cellFinch cell2 of
+        Just f2 ->
+          let (mf1, mf2) = meet params (f1, f2)
+          in (cell1 {cellFinch = mf1}, cell2 {cellFinch = mf2})
+        Nothing -> (cell1, cell2)      
+    Nothing -> (cell1, cell2)
+
 
 age :: CellState -> CellState
-age = undefined
+age cell =
+  case cellFinch cell of
+    Just f -> cell {cellFinch = Just (f {finchRoundsLeft = finchRoundsLeft f - 1})}
+    Nothing -> cell
 
 kill :: CellState -> CellState
-kill = undefined
+kill cell =
+  case cellFinch cell of
+    Just f ->
+      if finchRoundsLeft f <= 0 || finchHP f <= 0 then cell {cellFinch = Nothing}
+      else cell
+    Nothing -> cell
 
 both :: (a -> b) -> (a, a) -> (b, b)
 both f (x, y) = (f x, f y)
