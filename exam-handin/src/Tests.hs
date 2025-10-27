@@ -151,9 +151,9 @@ testEquivalence rules steps = do
 runEvalPure :: EvalM a -> Either Error a
 runEvalPure (Pure x) = Right x
 runEvalPure (Free (ErrorOp err)) = Left err
-runEvalPure (Free (MeetOp f)) = Left "Pure interpreter can not handle meet"
-runEvalPure (Free (GroomOp f)) = Left "Pure interpreter can not handle groom"
-runEvalPure (Free (IgnoreOp  err)) = Left "Pure interpreter can not handle ignore"
+runEvalPure (Free (MeetOp _)) = Left "Pure interpreter can not handle meet"
+runEvalPure (Free (GroomOp _)) = Left "Pure interpreter can not handle groom"
+runEvalPure (Free (IgnoreOp  _)) = Left "Pure interpreter can not handle ignore"
 
 pureAPLTest :: String -> Exp -> Val -> TestTree
 pureAPLTest tn e v =
@@ -223,7 +223,16 @@ taskBtests :: TestTree
 taskBtests =
   testGroup
     "Task B"
-    []
+    [
+      parserTest "(1)" (CstInt 1),
+      parserTest "{}" (Set []),
+      parserTest "{   }" (Set []),
+      parserTest "{1}" (Set [CstInt 1]),
+      parserTest "{1, 2}" (Set [CstInt 1, CstInt 2]),
+      parserTest "{1, \\x->x*x, true, {2,3,4}}" (Set [CstInt 1, Lambda "x" (Mul (Var "x") (Var "x")), CstBool True, Set [CstInt 2, CstInt 3, CstInt 4]]),
+      parserTest "{1} union {2,3} without {3,4} union {5, 6} without {6,7}" (Union (Set [CstInt 1]) $ Without (Set [CstInt 2, CstInt 3]) $ Union (Set [CstInt 3, CstInt 4]) $ Without (Set [CstInt 5, CstInt 6]) (Set [CstInt 6, CstInt 7]))
+      -- Maybe do some property based tests? Maybe the print->parser property?
+    ]
 
 taskCtests :: TestTree
 taskCtests =

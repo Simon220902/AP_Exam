@@ -16,7 +16,7 @@ import Text.Megaparsec
     satisfy,
     sepBy,
     some,
-    try,
+    try
   )
 import Text.Megaparsec.Char (space)
 
@@ -39,7 +39,10 @@ keywords =
     "do",
     "meet",
     "ignore",
-    "groom"
+    "groom",
+    "union",
+    "without",
+    "elem"
   ]
 
 lVName :: Parser VName
@@ -77,7 +80,8 @@ pAtom =
       lString "(" *> pExp <* lString ")",
       lKeyword "groom" *> pure Groom,
       lKeyword "ignore" *> pure Ignore,
-      lKeyword "meet" *> pure Meet
+      lKeyword "meet" *> pure Meet,
+      Set <$> (lString "{" *> (sepBy pExp (lString ",")  <* lString "}")) -- This differs from the grammar
     ]
 
 pFExp :: Parser Exp
@@ -113,8 +117,8 @@ pLExp =
       pFExp
     ]
 
-pExp3 :: Parser Exp
-pExp3 = pLExp >>= chain
+pExp5 :: Parser Exp
+pExp5 = pLExp >>= chain
   where
     chain x =
       choice
@@ -125,21 +129,48 @@ pExp3 = pLExp >>= chain
           pure x
         ]
 
-pExp2 :: Parser Exp
-pExp2 = pExp3 >>= chain
+pExp4 :: Parser Exp
+pExp4 = pExp5 >>= chain
   where
     chain x =
       choice
         [ do
             lString "*"
-            y <- pExp3
+            y <- pExp5
             chain $ Mul x y,
           do
             lString "/"
-            y <- pExp3
+            y <- pExp5
             chain $ Div x y,
           pure x
         ]
+
+pExp3 :: Parser Exp
+pExp3 = pExp4 >>= chain
+  where
+    chain x =
+      choice
+        [ do
+            lString "+"
+            y <- pExp4
+            chain $ Add x y,
+          do
+            lString "-"
+            y <- pExp4
+            chain $ Sub x y,
+          pure x
+        ]
+
+
+pExp2 :: Parser Exp
+pExp2 = do -- I do this to avoid having two try
+  x <- pExp3
+  choice
+    [
+      Union x <$> (lKeyword "union" *> pExp2),
+      Without x <$> (lKeyword "without" *> pExp2),
+      pure x
+    ]
 
 pExp1 :: Parser Exp
 pExp1 = pExp2 >>= chain
@@ -147,13 +178,9 @@ pExp1 = pExp2 >>= chain
     chain x =
       choice
         [ do
-            lString "+"
+            lKeyword "elem"
             y <- pExp2
-            chain $ Add x y,
-          do
-            lString "-"
-            y <- pExp2
-            chain $ Sub x y,
+            chain $ Elem x y,
           pure x
         ]
 
