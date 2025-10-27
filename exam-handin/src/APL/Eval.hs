@@ -8,6 +8,7 @@ where
 
 import APL.AST (Exp (..), VName)
 import APL.Monad
+import Data.List
 
 type Env = [(VName, Val)]
 
@@ -26,6 +27,14 @@ envExtend v val env = (v, val) : env
 
 envLookup :: VName -> Env -> Maybe Val
 envLookup v env = lookup v env
+
+makeSet :: Eq a => [a] -> [a]
+makeSet xs = helper [] xs
+  where
+    helper past (now:future) =
+      if elem now past then helper past future
+      else helper (now:past) future
+    helper past [] = reverse past
 
 evalIntBinOp :: Env -> (Integer -> Integer -> EvalM Integer) -> Exp -> Exp -> EvalM Val
 evalIntBinOp env f e1 e2 = do
@@ -108,3 +117,30 @@ eval _ Groom =
   ValBool <$> groom
 eval _ Ignore =
   ValBool <$> ignore
+eval env (Set es) = do
+  vs <-
+    foldl (\ mvs' e -> do
+        vs' <- mvs'
+        v <- eval env e
+        pure $ v:vs'      
+      ) (pure []) es
+  pure $ ValSet $ makeSet $ sort vs
+eval env (Union e1 e2) = do
+  v1 <- eval env e1
+  v2 <- eval env e2
+  case (v1, v2) of
+    (ValSet vs1, ValSet vs2)-> pure $ ValSet $ makeSet $ sort $ vs1 ++ vs2
+    _ -> failure "Invalid operands to union"
+eval env (Without e1 e2) = do
+  v1 <- eval env e1
+  v2 <- eval env e2
+  case (v1, v2) of
+    (ValSet vs1, ValSet vs2)->
+      pure $ ValSet $ makeSet $ sort $ filter (`notElem` vs2) vs1
+    _ -> failure "Invalid operands to without"
+eval env (Elem e1 e2) = do
+  v1 <- eval env e1
+  v2 <- eval env e2
+  case v2 of
+    ValSet vs2 -> pure $ ValBool $ elem v1 vs2
+    _ -> failure "Invalid operands to elem"
