@@ -253,12 +253,9 @@ taskCtests :: TestTree
 taskCtests =
   testGroup
     "Task C"
-    [ testCase "SmallSmoothen(0)" $ testEquivalence' 2 2 smoothen 0,
-      testCase "SmallSmoothen(1)" $ testEquivalence' 2 2 smoothen 1,
-      testCase "SmallSmoothen(2)" $ testEquivalence' 2 2 smoothen 2--,
-      -- testCase "Smoothen(0)" $ testEquivalence smoothen 0,
-      -- testCase "Smoothen(1)" $ testEquivalence smoothen 1,
-      -- testCase "Smoothen(2)" $ testEquivalence smoothen 2
+    [ testCase "Smoothen(0)" $ testEquivalence smoothen 0,
+      testCase "Smoothen(1)" $ testEquivalence smoothen 1,
+      testCase "Smoothen(2)" $ testEquivalence smoothen 2
     ]
 
 taskDtests :: TestTree
