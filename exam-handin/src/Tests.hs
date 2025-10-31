@@ -230,7 +230,7 @@ taskAtests =
       , pureAPLTestFail "without fail 2" (Without (Set []) (CstInt 1))
       , pureAPLTestFail "without fail 3" (Without (CstInt 1) (CstInt 1))
       , pureAPLTestFail "elem fail 1" (Elem (CstInt 1) (CstInt 1))
-      -- Property based tests ??? Also a bit bøvlet?
+      -- Property based tests ???
       -- - The model could simply be Data.Set
     ]
 
