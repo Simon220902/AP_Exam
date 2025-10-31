@@ -1,4 +1,4 @@
-module Galapagos.Parser (parseGalapagos) where
+module Galapagos.Parser (parseGalapagos, keywords) where
 
 import APL.AST
 import APL.Parser (pExp)

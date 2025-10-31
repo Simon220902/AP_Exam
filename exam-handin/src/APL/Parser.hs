@@ -1,4 +1,4 @@
-module APL.Parser (parseAPL, pExp) where
+module APL.Parser (parseAPL, pExp, keywords) where
 
 import APL.AST (Exp (..), VName)
 import Control.Monad (void)

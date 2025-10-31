@@ -15,12 +15,12 @@ import BlockAutomaton.Rules (margolusShift, Rules (rulesObserve, rulesInteract, 
 import Control.Concurrent (newChan)
 
 type AutomatonState obs = [[Cell obs]]
+
 data AutomatonMsg obs
   = StepMsg
   | ObserveMsg (ReplyChan [[obs]])
 
 data Automaton obs = Automaton (Server (AutomatonMsg obs))
-
 
 startAutomaton :: Rules state obs -> Int -> Int -> IO (Automaton obs)
 startAutomaton rules height width = do

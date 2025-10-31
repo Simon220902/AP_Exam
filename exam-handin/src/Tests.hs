@@ -1,5 +1,5 @@
 -- | Omnibus test suite grouped by which task each test applies to.
-module Tests (tests) where
+module Tests (tests, parsesCorrectly) where
 
 import APL.AST
 import APL.Eval
@@ -14,9 +14,10 @@ import qualified Galapagos.Rules as Galapagos
 import Test.QuickCheck
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
-import Test.Tasty.QuickCheck (testProperty)
+import Test.Tasty.QuickCheck (testProperty, property)
 import APL.AST (Exp(Without, CstInt))
 import Data.List
+import Numeric (showHex)
 
 parserTest :: String -> Exp -> TestTree
 parserTest s e =
@@ -34,6 +35,198 @@ parserTestFail s =
         assertFailure $
           "Expected parse error but received this AST:\n" ++ show e
 
+
+-- Property based testing for E
+
+-- data Config = Config
+--   { cfgHeight :: Int,
+--     cfgWidth :: Int,
+--     cfgParams :: Params,
+--     cfgStrategies :: [(Name, Colour, Exp)]
+--   }
+--   deriving (Eq, Show)
+
+
+-- Prints Configuration, but ignores params and prints params list instead.
+data Param
+  = StartHP Int
+  | InvReproductionChance Int
+  | MaxHP Int
+  | Lifespan Int
+  | InvDensity Int
+  | Payoffs (Int, Int, Int, Int)
+
+instance Arbitrary Param where
+  arbitrary =
+    oneof
+      [
+        StartHP <$> arbitrary,
+        InvReproductionChance <$> arbitrary,
+        MaxHP <$> arbitrary,
+        Lifespan <$> arbitrary,
+        InvDensity <$> arbitrary,
+        Payoffs <$> arbitrary
+      ]
+
+updateParams :: Galapagos.Params -> Param -> Galapagos.Params
+updateParams params param =
+  case param of
+    StartHP i -> params {Galapagos.startHP = i}
+    InvReproductionChance i -> params {Galapagos.invReproductionChance = i}
+    MaxHP i -> params {Galapagos.maxHP = i}
+    Lifespan i -> params {Galapagos.lifespan = i}
+    InvDensity i -> params {Galapagos.invDensity = i}
+    Payoffs t -> params {Galapagos.payoffs = t}
+
+instance Show Param where
+  show (StartHP i) = "startHP = " ++ (show i)
+  show (InvReproductionChance i) = "invReproductionChance = " ++ (show i)
+  show (MaxHP i) = "maxHP = " ++ (show i)
+  show (Lifespan i) = "lifespan = " ++ (show i)
+  show (InvDensity i) = "invDensity = " ++ (show i)
+  show (Payoffs t) = "payoffs = " ++ (show t)
+
+
+ppConf :: Bool -> Int -> Int -> [Param] -> [(Galapagos.Name, Galapagos.Colour, Exp)] -> String
+ppConf height_first height width params new_strategies =
+  ( if height_first then "height = " ++ show height ++ "\nwidth = " ++ show width
+    else "width = " ++ show width ++ "\nheight = " ++ show height)
+  ++ foldl (\ s  param -> s ++ "\n" ++ show param) "\n" params
+  ++ foldl (\ s (strat_name, strat_colour, strat_exp) -> s ++ "strategy " ++ strat_name ++ " " ++ (ppColour strat_colour) ++ "{\n" ++ (printExp strat_exp) ++ "\n}\n") "\n" new_strategies
+
+
+newtype ConfigAndString = ConfigAndString (Galapagos.Config, String) deriving (Show)
+
+genConf :: Gen ConfigAndString
+genConf = do
+  height_first <- arbitrary
+  height <- arbitrary
+  width <- arbitrary
+  params <- listOf arbitrary
+  strategies <- listOf genStrategy
+  
+  let params' = foldl updateParams Galapagos.defaultParams params
+      conf =
+          Galapagos.Config {
+            Galapagos.cfgHeight = height,
+            Galapagos.cfgWidth = width,
+            Galapagos.cfgParams = params',
+            Galapagos.cfgStrategies = strategies
+          }
+      s = ppConf height_first height width params strategies
+  pure $ ConfigAndString (conf, s)
+
+instance Arbitrary ConfigAndString where
+  arbitrary = genConf
+
+parsesCorrectly :: ConfigAndString -> Bool
+parsesCorrectly (ConfigAndString (conf, s)) =
+  case parseGalapagos "input" s of
+    Left _ -> False
+    Right conf' -> conf' == conf
+
+genStrategy :: Gen (Galapagos.Name, Galapagos.Colour, Exp)
+genStrategy = do
+  r <- chooseInt (0,255)
+  g <- chooseInt (0,255)
+  b <- chooseInt (0,255)
+  exp <- sized genExp
+  strategy_name <- genStrategyName
+  pure (strategy_name, Galapagos.RGB r g b, exp)
+
+ppColour :: Galapagos.Colour -> String
+ppColour (Galapagos.RGB r g b) = "#" ++ showHex r "" ++ showHex g "" ++ showHex b ""
+
+genVName :: Gen VName
+genVName = (do
+  firstChar <- elements $ ['a'..'z'] ++ ['A'..'Z']
+  k <- chooseInt (0, 10)
+  followingChars <- vectorOf k $ elements $ ['a'..'z'] ++ ['A'..'Z'] ++ ['0'..'9']
+  pure $ firstChar : followingChars) `suchThat` (`notElem` APL.Parser.keywords)
+
+genStrategyName :: Gen Galapagos.Name
+genStrategyName =
+  listOf1 (elements (['a'..'z'] ++ ['A'..'Z'] ++ ['0'..'9'] ++ ['-', '_', '.'])) --`suchThat` (`notElem` Galapagos.Parser.keywords)
+
+genExp :: Int -> Gen Exp
+genExp size =
+  frequency
+    [ (10, CstInt <$> arbitrary `suchThat` (>= 0))
+    , (10, CstBool <$> arbitrary)
+    , (10, Add <$> genExp halfSize <*> genExp halfSize)
+    , (10, Sub <$> genExp halfSize <*> genExp halfSize)
+    , (10, Mul <$> genExp halfSize <*> genExp halfSize)
+    , (10, Div <$> genExp halfSize <*> genExp halfSize)
+    , (10, Pow <$> genExp halfSize <*> genExp halfSize)
+    , (10, Eql <$> genExp halfSize <*> genExp halfSize)
+    , (10, If <$> genExp thirdSize <*> genExp thirdSize <*> genExp thirdSize)
+    , (10, Var <$> genVName)
+    , (20, Let <$> arbitrary <*> genExp halfSize <*> genExp halfSize)
+    , (20, Lambda <$> arbitrary <*> genExp (size - 1))
+    , (10, Apply <$> genExp halfSize <*> genExp halfSize)
+    , (10, pure Meet)
+    , (10, pure Groom)
+    , (10, pure Ignore)
+    , (10,
+        do
+        k <- chooseInt (0, 5)
+        let kthSize = if k > 0 then (size-1) `div` k else 0
+        Set <$> vectorOf k (genExp kthSize))
+    , (10, Union <$> genExp halfSize <*> genExp halfSize)
+    , (10, Without <$> genExp halfSize <*> genExp halfSize)
+    , (10, Elem <$> genExp halfSize <*> genExp halfSize)
+    ]
+  where
+    halfSize = size `div` 2
+    thirdSize = size `div` 3
+
+-- Taken from Assignemnt 6
+parens :: String -> String
+parens x = "(" ++ x ++ ")"
+
+printBinOp :: String -> Exp -> Exp -> String
+printBinOp op x y = parens $ printExp x ++ " " ++ op ++ " " ++ printExp y
+
+printExp :: Exp -> String
+printExp (CstInt x) = show x
+printExp (CstBool b) = if b then "true" else "false"
+printExp (Add x y) = printBinOp "+" x y
+printExp (Sub x y) = printBinOp "-" x y
+printExp (Mul x y) = printBinOp "*" x y
+printExp (Div x y) = printBinOp "/" x y
+printExp (Pow x y) = printBinOp "**" x y
+printExp (Eql x y) = printBinOp "==" x y
+printExp (If x y z) =
+  parens $
+    "if "
+      ++ printExp x
+      ++ " then "
+      ++ printExp y
+      ++ " else "
+      ++ printExp z
+printExp (Var v) = v
+printExp (Let v e1 e2) =
+  parens $
+    "let "
+      ++ v
+      ++ " = "
+      ++ printExp e1
+      ++ " in "
+      ++ printExp e2
+printExp (Lambda v body) =
+  parens $ "\\" ++ v ++ " -> " ++ printExp body
+printExp (Apply x y) =
+  parens $ printExp x ++ " " ++ printExp y
+printExp (Set exps) =
+  "{"  ++ intercalate ", " (printExp <$> exps) ++ "}"
+printExp Meet = "meet"
+printExp Groom = "groom"
+printExp Ignore = "ignore"
+printExp (Union e1 e2) = printExp e1 ++ " union " ++ printExp e2
+printExp (Without e1 e2) = printExp e1 ++ " without " ++ printExp e2
+printExp (Elem e1 e2) = printExp e1 ++ " elem " ++ printExp e2
+
+-- End of property based testing for E
 galapagosParserTest :: String -> Galapagos.Config -> TestTree
 galapagosParserTest s e =
   testCase s $
@@ -137,21 +330,6 @@ testEquivalence rules steps = do
   let h = 8
       w = 8
       simulated =
-        Simulation.observeGrid rules $
-          (!! steps) $
-            iterate (Simulation.stepGrid rules) $
-              Simulation.initialGrid rules h w
-  s <- startAutomaton rules h w
-  replicateM_ steps $ stepAutomaton s
-  real <- observeAutomaton s
-  real @?= simulated
-
--- This function runs a block automaton rule set for some number of iterations
--- using both the simulator and the server, then checks if they produce the same
--- result.
-testEquivalence' :: (Eq obs, Show obs) => Int -> Int -> Rules state obs -> Int -> IO ()
-testEquivalence' h w rules steps = do
-  let simulated =
         Simulation.observeGrid rules $
           (!! steps) $
             iterate (Simulation.stepGrid rules) $
@@ -268,8 +446,8 @@ taskEtests :: TestTree
 taskEtests =
   testGroup
     "Task E"
-    [
-      
+    [ 
+      testProperty "Parser parses correctly" (property parsesCorrectly)
     ]
 
 taskFtests :: TestTree
