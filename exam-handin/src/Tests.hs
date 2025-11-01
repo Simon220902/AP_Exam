@@ -236,9 +236,9 @@ printExp (Set exps) =
 printExp Meet = "meet"
 printExp Groom = "groom"
 printExp Ignore = "ignore"
-printExp (Union e1 e2) = printExp e1 ++ " union " ++ printExp e2
-printExp (Without e1 e2) = printExp e1 ++ " without " ++ printExp e2
-printExp (Elem e1 e2) = printExp e1 ++ " elem " ++ printExp e2
+printExp (Union e1 e2) = parens $ printExp e1 ++ " union " ++ printExp e2
+printExp (Without e1 e2) = parens $ printExp e1 ++ " without " ++ printExp e2
+printExp (Elem e1 e2) = parens $ printExp e1 ++ " elem " ++ printExp e2
 
 -- End of property based testing for E
 galapagosParserTest :: String -> Galapagos.Config -> TestTree

@@ -111,7 +111,7 @@ pLExp =
         <*> (lKeyword "in" *> pExp),
       try $
         ForLoop
-          <$> (lKeyword "loop" *> ((,) <$> lVName <* lString "=" <*> pAtom))
+          <$> (lKeyword "loop" *> ((,) <$> lVName <* lString "=" <*> pExp ))
           <*> (lKeyword "for" *> ((,) <$> lVName <* lString "<" <*> pExp))
           <*> (lKeyword "do" *> pExp),
       pFExp
