@@ -132,7 +132,7 @@ genStrategy = do
   r <- chooseInt (0,255)
   g <- chooseInt (0,255)
   b <- chooseInt (0,255)
-  exp <- genExp 1
+  exp <- pure Groom -- genExp 1
   strategy_name <- genStrategyName
   pure (strategy_name, Galapagos.RGB r g b, exp)
 

@@ -161,7 +161,6 @@ pExp3 = pExp4 >>= chain
           pure x
         ]
 
-
 pExp2 :: Parser Exp
 pExp2 = do -- I do this to avoid having two try
   x <- pExp3

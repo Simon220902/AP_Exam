@@ -54,11 +54,13 @@ keywords =
 
 lName :: Parser String
 lName = lexeme $ try $ do
-  cs <- some $ satisfy (\c -> isAlphaNum c || c == '-' || c == '_' || c == '.')
+  cs <- some (satisfy valid_char) <* notFollowedBy (satisfy valid_char)
   let v = cs
   if v `elem` keywords
     then fail "Unexpected keyword"
     else pure v
+  where
+    valid_char c = isAlphaNum c || c == '-' || c == '_' || c == '.'
 
 lColour :: Parser Colour
 lColour = lexeme $
@@ -173,8 +175,8 @@ pStrategy = do
   lKeyword "strategy"
   name <- lName
   color <- lColour
-  exp <- lString "{" *> pExp <* lString "}" 
-  pure (name, color, exp)
+  e <- lString "{" *> pExp <* lString "}" 
+  pure (name, color, e)
 
 pStrategies :: Parser [(Name, Colour, Exp)]
 pStrategies =
