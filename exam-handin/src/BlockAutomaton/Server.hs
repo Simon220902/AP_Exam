@@ -111,10 +111,10 @@ handleMsgCell automaton_input read_neighbours write_neighbours rules cell_state 
   case automaton_msg of
     StepCell -> do
       case pos cell_state of
-        UL -> rUS right (state cell_state) >>= hUS down >>= updateCellState
+        UL -> rUS right (state cell_state) >>= rUS down >>= updateCellState
         UR -> hUS left (state cell_state) >>= rUS down >>= updateCellState
-        LL -> hUS right (state cell_state) >>= rUS up >>= updateCellState
-        LR -> rUS left (state cell_state) >>= hUS up >>= updateCellState
+        LL -> rUS right (state cell_state) >>= hUS up >>= updateCellState
+        LR -> hUS left (state cell_state) >>= hUS up >>= updateCellState
     ObserveCell obs_chan -> do
       send obs_chan $ rulesObserve rules (state cell_state)
       pure cell_state
