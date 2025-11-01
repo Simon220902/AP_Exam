@@ -22,7 +22,7 @@ strategy flipflop #00ff00 {
     if i / 2 * 2 == i then ignore else groom
 }
 
-strategy invalid #ffffff {
+strategy invalid #ff00ee {
   false
 }
 

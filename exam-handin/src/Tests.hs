@@ -94,8 +94,10 @@ ppConf height_first height width params new_strategies =
   ++ foldl (\ s  param -> s ++ "\n" ++ show param) "\n" params
   ++ foldl (\ s (strat_name, strat_colour, strat_exp) -> s ++ "strategy " ++ strat_name ++ " " ++ (ppColour strat_colour) ++ "{\n" ++ (printExp strat_exp) ++ "\n}\n") "\n" new_strategies
 
+newtype ConfigAndString = ConfigAndString (Galapagos.Config, String)
 
-newtype ConfigAndString = ConfigAndString (Galapagos.Config, String) deriving (Show)
+instance Show ConfigAndString where
+  show (ConfigAndString (conf, s)) = show conf ++ "\n" ++ show s
 
 genConf :: Gen ConfigAndString
 genConf = do
@@ -130,28 +132,40 @@ genStrategy = do
   r <- chooseInt (0,255)
   g <- chooseInt (0,255)
   b <- chooseInt (0,255)
-  exp <- sized genExp
+  exp <- genExp 1
   strategy_name <- genStrategyName
   pure (strategy_name, Galapagos.RGB r g b, exp)
 
 ppColour :: Galapagos.Colour -> String
-ppColour (Galapagos.RGB r g b) = "#" ++ showHex r "" ++ showHex g "" ++ showHex b ""
+ppColour (Galapagos.RGB r g b) =
+  "#" ++ padShowHex r ++ padShowHex g ++ padShowHex b
+  where
+    padShowHex i =
+      let s = showHex i "" in
+      if length s >= 2 then s
+      else "0"++s
 
 genVName :: Gen VName
-genVName = (do
+genVName = do
   firstChar <- elements $ ['a'..'z'] ++ ['A'..'Z']
   k <- chooseInt (0, 10)
   followingChars <- vectorOf k $ elements $ ['a'..'z'] ++ ['A'..'Z'] ++ ['0'..'9']
-  pure $ firstChar : followingChars) `suchThat` (`notElem` APL.Parser.keywords)
+  let name = firstChar : followingChars
+  if name `elem` APL.Parser.keywords
+    then pure (name ++ "0") -- deterministic fix instead of retrying forever
+    else pure name
 
 genStrategyName :: Gen Galapagos.Name
-genStrategyName =
-  listOf1 (elements (['a'..'z'] ++ ['A'..'Z'] ++ ['0'..'9'] ++ ['-', '_', '.'])) --`suchThat` (`notElem` Galapagos.Parser.keywords)
+genStrategyName = do
+  name <- listOf1 (elements (['a'..'z'] ++ ['A'..'Z'] ++ ['0'..'9'] ++ ['-', '_', '.']))
+  if name `elem` Galapagos.Parser.keywords
+    then pure (name ++ "_")
+    else pure name
 
 genExp :: Int -> Gen Exp
 genExp size =
   frequency
-    [ (10, CstInt <$> arbitrary `suchThat` (>= 0))
+    [ (10, CstInt <$> chooseInteger (0, 100))
     , (10, CstBool <$> arbitrary)
     , (10, Add <$> genExp halfSize <*> genExp halfSize)
     , (10, Sub <$> genExp halfSize <*> genExp halfSize)
@@ -161,8 +175,8 @@ genExp size =
     , (10, Eql <$> genExp halfSize <*> genExp halfSize)
     , (10, If <$> genExp thirdSize <*> genExp thirdSize <*> genExp thirdSize)
     , (10, Var <$> genVName)
-    , (20, Let <$> arbitrary <*> genExp halfSize <*> genExp halfSize)
-    , (20, Lambda <$> arbitrary <*> genExp (size - 1))
+    , (10, Let <$> genVName <*> genExp halfSize <*> genExp halfSize)
+    , (10, Lambda <$> genVName <*> genExp (size - 1))
     , (10, Apply <$> genExp halfSize <*> genExp halfSize)
     , (10, pure Meet)
     , (10, pure Groom)
