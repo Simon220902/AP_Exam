@@ -118,7 +118,7 @@ data CellState = CellState
 
 -- The first 'Int' is the 's' parameter for seeding the RNG.
 initial :: Int -> Config -> (Int, Int) -> CellState
-initial s conf (i, j) = -- fugly
+initial s conf (i, j) =
   let r = mkStdGen (s + i * 10000 + j)
       (mf, r') =
         let (roll, r'') = uniformR (1, invDensity params) r in
@@ -189,7 +189,7 @@ groom params (cell1, cell2) =
         Just f2 ->
           let (mf1, mf2) = meet params (f1, f2)
           in (cell1 {cellFinch = mf1}, cell2 {cellFinch = mf2})
-        Nothing -> (cell1, cell2)      
+        Nothing -> (cell1, cell2)
     Nothing -> (cell1, cell2)
 
 age :: CellState -> CellState

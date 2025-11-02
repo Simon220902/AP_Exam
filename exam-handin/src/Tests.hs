@@ -14,10 +14,10 @@ import qualified Galapagos.Rules as Galapagos
 import Test.QuickCheck
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
-import Test.Tasty.QuickCheck (testProperty, property)
-import APL.AST (Exp(Without, CstInt))
+import Test.Tasty.QuickCheck (testProperty)
 import Data.List
 import Numeric (showHex)
+import System.Random (mkStdGen)
 
 parserTest :: String -> Exp -> TestTree
 parserTest s e =
@@ -77,11 +77,11 @@ instance Show Param where
 
 
 ppConf :: Bool -> Int -> Int -> [Param] -> [(Galapagos.Name, Galapagos.Colour, Exp)] -> String
-ppConf height_first height width params new_strategies =
-  ( if height_first then "height = " ++ show height ++ "\nwidth = " ++ show width
+ppConf heightFirst height width params newStrategies =
+  ( if heightFirst then "height = " ++ show height ++ "\nwidth = " ++ show width
     else "width = " ++ show width ++ "\nheight = " ++ show height)
   ++ foldl (\ s  param -> s ++ "\n" ++ show param) "\n" params
-  ++ foldl (\ s (strat_name, strat_colour, _) -> s ++ "strategy " ++ strat_name ++ " " ++ (ppColour strat_colour) ++ "{\n" ++ "groom" ++ "\n}\n") "\n" new_strategies
+  ++ foldl (\ s (stratName, stratColour, _) -> s ++ "strategy " ++ stratName ++ " " ++ (ppColour stratColour) ++ "{\n" ++ "groom" ++ "\n}\n") "\n" newStrategies
 
 newtype ConfigAndString = ConfigAndString (Galapagos.Config, String)
 
@@ -90,7 +90,7 @@ instance Show ConfigAndString where
 
 genConf :: Gen ConfigAndString
 genConf = do
-  height_first <- arbitrary
+  heightFirst <- arbitrary
   height <- arbitrary
   width <- arbitrary
   params <- listOf arbitrary
@@ -104,7 +104,7 @@ genConf = do
             Galapagos.cfgParams = params',
             Galapagos.cfgStrategies = strategies
           }
-      s = ppConf height_first height width params strategies
+      s = ppConf heightFirst height width params strategies
   pure $ ConfigAndString (conf, s)
 
 instance Arbitrary ConfigAndString where
@@ -122,8 +122,8 @@ genStrategy = do
   g <- chooseInt (0,255)
   b <- chooseInt (0,255)
   exp <- pure Groom
-  strategy_name <- genStrategyName
-  pure (strategy_name, Galapagos.RGB r g b, exp)
+  strategyName <- genStrategyName
+  pure (strategyName, Galapagos.RGB r g b, exp)
 
 ppColour :: Galapagos.Colour -> String
 ppColour (Galapagos.RGB r g b) =
@@ -133,16 +133,6 @@ ppColour (Galapagos.RGB r g b) =
       let s = showHex i "" in
       if length s >= 2 then s
       else "0"++s
-
-genVName :: Gen VName
-genVName = do
-  firstChar <- elements $ ['a'..'z'] ++ ['A'..'Z']
-  k <- chooseInt (0, 10)
-  followingChars <- vectorOf k $ elements $ ['a'..'z'] ++ ['A'..'Z'] ++ ['0'..'9']
-  let name = firstChar : followingChars
-  if name `elem` APL.Parser.keywords
-    then pure (name ++ "0") -- deterministic fix instead of retrying forever
-    else pure name
 
 genStrategyName :: Gen Galapagos.Name
 genStrategyName = do
@@ -186,8 +176,8 @@ invalid =
 cheater =
   Galapagos.Finch
     { Galapagos.finchID = 0,
-      Galapagos.finchHP = 10,
-      Galapagos.finchRoundsLeft = 3,
+      Galapagos.finchHP = 14,
+      Galapagos.finchRoundsLeft = 23,
       Galapagos.finchColour = Galapagos.RGB 0x00 0x00 0xff,
       Galapagos.finchStrategy =
         void $ eval mempty $ Galapagos.finchStrategyExp cheater,
@@ -200,8 +190,8 @@ cheater =
 samaritan =
   Galapagos.Finch
     { Galapagos.finchID = 0,
-      Galapagos.finchHP = 20,
-      Galapagos.finchRoundsLeft = 4,
+      Galapagos.finchHP = 14,
+      Galapagos.finchRoundsLeft = 23,
       Galapagos.finchColour = Galapagos.RGB 0xff 0x00 0x00,
       Galapagos.finchStrategy =
         void $ eval mempty $ Galapagos.finchStrategyExp samaritan,
@@ -214,8 +204,8 @@ samaritan =
 flipflop =
   Galapagos.Finch
     { Galapagos.finchID = 0,
-      Galapagos.finchHP = 20,
-      Galapagos.finchRoundsLeft = 4,
+      Galapagos.finchHP = 14,
+      Galapagos.finchRoundsLeft = 23,
       Galapagos.finchColour = Galapagos.RGB 0x00 0xff 0x00,
       Galapagos.finchStrategy =
         void $ eval mempty $ Galapagos.finchStrategyExp flipflop,
@@ -537,15 +527,15 @@ taskDtests =
         ]
     ]
   where
-    makeAFinch id exp =
+    makeAFinch k e =
       Galapagos.Finch
         {
-          Galapagos.finchID = id,
+          Galapagos.finchID = k,
           Galapagos.finchHP = Galapagos.startHP Galapagos.defaultParams,
           Galapagos.finchRoundsLeft = Galapagos.lifespan Galapagos.defaultParams,
           Galapagos.finchColour = Galapagos.RGB 255 255 255,
-          Galapagos.finchStrategy = void $ eval envEmpty exp,
-          Galapagos.finchStrategyExp = exp
+          Galapagos.finchStrategy = void $ eval envEmpty e,
+          Galapagos.finchStrategyExp = e
         }
     f0 = makeAFinch 0
     f1 = makeAFinch 1
@@ -572,6 +562,7 @@ taskDtests =
           (Nothing, Nothing) ->
             if aIllegal && bIllegal then pure ()
             else assertFailure $ "a illegal, b illegal, but expected a illegal=" ++ show aIllegal ++ " b illegal="++ show bIllegal
+          (Just _, Just _) -> assertBool "Both legal?" (not aIllegal && not bIllegal)
     compFinches x y =
       (Galapagos.finchID x, Galapagos.finchHP x, Galapagos.finchRoundsLeft x, Galapagos.finchColour x, Galapagos.finchStrategyExp x)
         @?= (Galapagos.finchID y, Galapagos.finchHP y, Galapagos.finchRoundsLeft y, Galapagos.finchColour y, Galapagos.finchStrategyExp y)
@@ -587,29 +578,116 @@ taskEtests =
         [
           -- Colours can be upper case letters also
           let s = "height = 10 width = 10 strategy s.-1 #ABCDEF {groom}"
-              strat_name = "s.-1"
-              strat_colour = Galapagos.RGB 171 205 239
-              strat_exp = Groom
-          in galapagosParserTest s (defaultWithColor strat_name strat_colour strat_exp),
+              stratName = "s.-1"
+              stratColour = Galapagos.RGB 171 205 239
+          in galapagosParserTest s (defaultWithColor stratName stratColour),
           -- Non-Hex characters not accepted
           galapagosParserTestFail "height = 10 width = 10 strategy s.-1 #gHiJkL {groom}"
         ]
     ]
   where
-    defaultWithColor strat_name strat_colour strat_exp =
+    defaultWithColor startName stratColour =
       Galapagos.Config
       { Galapagos.cfgHeight = 10,
         Galapagos.cfgWidth = 10,
         Galapagos.cfgParams = Galapagos.defaultParams,
         Galapagos.cfgStrategies =
-          [ ( strat_name, strat_colour, Groom)]
+          [ ( startName, stratColour, Groom)]
       }
 
 taskFtests :: TestTree
 taskFtests =
   testGroup
     "Task F"
-    []
+    [
+      testGroup
+        "initial"
+        [
+          testCase "initial makes the correct finch index 0" $
+            let cs = Galapagos.initial 0 (defaultConfig {Galapagos.cfgParams = Galapagos.defaultParams {Galapagos.invDensity = 1}}) (0,0)
+            in
+              case Galapagos.cellFinch cs of
+                Just f -> compFinchesNotID f samaritan
+                Nothing -> assertFailure "Should have produced a finch.",
+          testCase "initial makes the correct finch index 1" $
+            let cs = Galapagos.initial 0 (defaultConfig {Galapagos.cfgParams = Galapagos.defaultParams {Galapagos.invDensity = 1}}) (0,1)
+            in
+              case Galapagos.cellFinch cs of
+                Just f -> compFinchesNotID f cheater
+                Nothing -> assertFailure "Should have produced a finch.",
+          testCase "initial makes the correct finch index 2" $
+            let cs = Galapagos.initial 0 (defaultConfig {Galapagos.cfgParams = Galapagos.defaultParams {Galapagos.invDensity = 1}}) (1,1)
+            in
+              case Galapagos.cellFinch cs of
+                Just f -> compFinchesNotID f flipflop
+                Nothing -> assertFailure "Should have produced a finch."
+        ],
+      testGroup
+        "reproduce"
+        [
+          testCase "Reproduce left" $
+            let parentFinch = samaritan {Galapagos.finchHP = 4, Galapagos.finchRoundsLeft = 3}
+                leftCellState = Galapagos.CellState {Galapagos.cellFinch = Just parentFinch, Galapagos.cellRNG = mkStdGen 0}
+                rightCellState = Galapagos.CellState {Galapagos.cellFinch = Nothing, Galapagos.cellRNG = mkStdGen 0}
+                (_, rightCellState') = Galapagos.reproduce (Galapagos.defaultParams {Galapagos.invReproductionChance = 1}) (leftCellState, rightCellState)
+            in
+              case Galapagos.cellFinch rightCellState' of
+                Just childFinch -> compFinchesNotID (parentFinch {Galapagos.finchHP = Galapagos.startHP Galapagos.defaultParams, Galapagos.finchRoundsLeft = Galapagos.lifespan Galapagos.defaultParams}) childFinch
+                Nothing -> assertFailure "Should have produced a finch.",
+          testCase "Reproduce right" $
+            let parentFinch = samaritan {Galapagos.finchHP = 4, Galapagos.finchRoundsLeft = 3}
+                rightCellState = Galapagos.CellState {Galapagos.cellFinch = Just parentFinch, Galapagos.cellRNG = mkStdGen 0}
+                leftCellState = Galapagos.CellState {Galapagos.cellFinch = Nothing, Galapagos.cellRNG = mkStdGen 0}
+                (leftCellState', _) = Galapagos.reproduce (Galapagos.defaultParams {Galapagos.invReproductionChance = 1}) (leftCellState, rightCellState)
+            in
+              case Galapagos.cellFinch leftCellState' of
+                Just childFinch -> compFinchesNotID (parentFinch {Galapagos.finchHP = Galapagos.startHP Galapagos.defaultParams, Galapagos.finchRoundsLeft = Galapagos.lifespan Galapagos.defaultParams}) childFinch
+                Nothing -> assertFailure "Should have produced a finch."
+        ],
+      testGroup
+        "age"
+        [
+          testCase "age decreases by one" $
+            let finch = samaritan {Galapagos.finchHP = 4, Galapagos.finchRoundsLeft = 3}
+                cellState = Galapagos.CellState {Galapagos.cellFinch = Just finch, Galapagos.cellRNG = mkStdGen 0}
+                cellState' = Galapagos.age cellState
+            in
+              case Galapagos.cellFinch cellState' of
+                Just finch' -> (Galapagos.finchRoundsLeft finch') @?= (Galapagos.finchRoundsLeft finch - 1)
+                Nothing -> assertFailure "Should have a finch."
+        ],
+      testGroup
+        "kill"
+        [ -- kill :: CellState -> CellState
+          testKill "kill when HP=0" 0 10,
+          testKill "kill when HP<0" (-10) 10,
+          testKill "kill when LS=0" 10 0,
+          testKill "kill when LS<0" 10 (-10),
+          testKill "kill when both HP=0 LS=0" 0 0,
+          testCase "don't kill when both HP and LS > 0" $
+            let finch = samaritan {Galapagos.finchHP = 1, Galapagos.finchRoundsLeft = 1}
+                cellState = Galapagos.CellState {Galapagos.cellFinch = Just finch, Galapagos.cellRNG = mkStdGen 0}
+                cellState' = Galapagos.kill cellState
+            in
+              case Galapagos.cellFinch cellState' of
+                Just finch' -> Galapagos.finchID finch' @?= Galapagos.finchID finch
+                Nothing -> assertFailure "Finch should have been killed."
+        ]
+    ]
+  where
+    compFinchesNotID x y =
+      (Galapagos.finchHP x, Galapagos.finchRoundsLeft x, Galapagos.finchColour x, Galapagos.finchStrategyExp x)
+        @?= (Galapagos.finchHP y, Galapagos.finchRoundsLeft y, Galapagos.finchColour y, Galapagos.finchStrategyExp y)
+    testKill s hp lifespan =
+      testCase s $
+            let finch = samaritan {Galapagos.finchHP = hp, Galapagos.finchRoundsLeft = lifespan}
+                cellState = Galapagos.CellState {Galapagos.cellFinch = Just finch, Galapagos.cellRNG = mkStdGen 0}
+                cellState' = Galapagos.kill cellState
+            in
+              case Galapagos.cellFinch cellState' of
+                Just finch' -> assertFailure "Finch should have been killed."
+                Nothing -> pure ()
+
 
 tests :: TestTree
 tests =
