@@ -24,29 +24,29 @@ data Automaton obs = Automaton (Server (AutomatonMsg obs))
 
 startAutomaton :: Rules state obs -> Int -> Int -> IO (Automaton obs)
 startAutomaton rules height width = do
-  read_channels <-
+  readChannels <-
     forM positions (`forM` (\ _ -> do
       up' <- newChan
       down' <- newChan
       left' <- newChan
       right' <- newChan
       pure $ NeighborChannels {up = up', down = down', left = left', right = right'}))
-  let write_channels = map (map (\(i,j) ->
+  let writeChannels = map (map (\(i,j) ->
                 NeighborChannels {
-                    up = down (indexWrap (i-1,j) read_channels),
-                    down = up (indexWrap (i+1,j) read_channels),
-                    left = right (indexWrap (i,j-1) read_channels),
-                    right = left (indexWrap (i,j+1) read_channels)
+                    up = down (indexWrap (i-1,j) readChannels),
+                    down = up (indexWrap (i+1,j) readChannels),
+                    left = right (indexWrap (i,j-1) readChannels),
+                    right = left (indexWrap (i,j+1) readChannels)
                   })) positions
-  cells' <- cells (zipWith zip read_channels write_channels)
+  cells' <- cells (zipWith zip readChannels writeChannels)
   Automaton <$> spawn (\chan -> forever (automatonHandleMsg chan cells'))
   where
     positions = map (\i -> map (\j -> (i, j)) [0 .. width - 1]) [0 .. height - 1]
-    margolus_pos = map (map margolusInitial) positions
+    margolusPos = map (map margolusInitial) positions
     states = map (map (rulesInitial rules)) positions
-    cell_states = map (map (\(mpos, state) -> CellState {state = state, pos=mpos})) (zipWith zip margolus_pos states)
-    cells read_write_channels =
-      forM (zipWith zip read_write_channels cell_states) (`forM` (\((read,write),cell_state) -> Cell <$> spawn (\chan -> loop cell_state (handleMsgCell chan read write rules))))
+    cellStates = map (map (\(mpos, state) -> CellState {state = state, pos=mpos})) (zipWith zip margolusPos states)
+    cells readWriteChannels =
+      forM (zipWith zip readWriteChannels cellStates) (`forM` (\((read,write), cellState) -> Cell <$> spawn (\chan -> loop cellState (handleMsgCell chan read write rules))))
     indexWrap :: (Int, Int) -> [[a]] -> a
     indexWrap (i,j) c =
       let i' = if i < 0 then length c + i else i `mod` length c
@@ -62,16 +62,16 @@ observeAutomaton :: Automaton obs -> IO [[obs]]
 observeAutomaton (Automaton serv) = requestReply serv ObserveMsg
 
 automatonHandleMsg ::  Chan (AutomatonMsg obs) -> AutomatonState obs -> IO ()
-automatonHandleMsg input automaton_state = do
+automatonHandleMsg input automatonState = do
   msg <- receive input
   case msg of
     StepMsg -> do
-      forM_ automaton_state (`forM_` (\(Cell serv) -> sendTo serv StepCell))
-    ObserveMsg obs_reply_chan -> do
-      reply_chans <- forM automaton_state (`forM` const newChan)
-      forM_ (zipWith zip reply_chans automaton_state) (`forM_` (\ (reply_chan, Cell serv) -> sendTo serv (ObserveCell reply_chan)))
-      replies <- forM reply_chans (`forM` receive)
-      reply obs_reply_chan replies
+      forM_ automatonState (`forM_` (\(Cell serv) -> sendTo serv StepCell))
+    ObserveMsg obsReplyChan -> do
+      replyChans <- forM automatonState (`forM` const newChan)
+      forM_ (zipWith zip replyChans automatonState) (`forM_` (\ (replyChan, Cell serv) -> sendTo serv (ObserveCell replyChan)))
+      replies <- forM replyChans (`forM` receive)
+      reply obsReplyChan replies
 
 data Cell obs = Cell (Server (FromAutomatonMsg obs))
 
@@ -106,22 +106,22 @@ handleMsgCell ::
   Rules state obs ->
   CellState state ->
     IO (CellState state)
-handleMsgCell automaton_input read_neighbours write_neighbours rules cell_state = do
-  automaton_msg <- receive automaton_input
-  case automaton_msg of
+handleMsgCell automatonInput readNeighbours writeNeighbours rules cellState = do
+  automatonMsg <- receive automatonInput
+  case automatonMsg of
     StepCell -> do
-      case pos cell_state of
-        UL -> rUS right (state cell_state) >>= rUS down >>= updateCellState
-        UR -> hUS left (state cell_state) >>= rUS down >>= updateCellState
-        LL -> rUS right (state cell_state) >>= hUS up >>= updateCellState
-        LR -> hUS left (state cell_state) >>= hUS up >>= updateCellState
-    ObserveCell obs_chan -> do
-      send obs_chan $ rulesObserve rules (state cell_state)
-      pure cell_state
+      case pos cellState of
+        UL -> rUS right (state cellState) >>= rUS down >>= updateCellState
+        UR -> hUS left (state cellState) >>= rUS down >>= updateCellState
+        LL -> rUS right (state cellState) >>= hUS up >>= updateCellState
+        LR -> hUS left (state cellState) >>= hUS up >>= updateCellState
+    ObserveCell obsChan -> do
+      send obsChan $ rulesObserve rules (state cellState)
+      pure cellState
   where
-    rUS neighbour state = requestUpdateState neighbour read_neighbours write_neighbours state
-    hUS neighbour state = handleUpdateState neighbour read_neighbours write_neighbours state (rulesInteract rules)
-    updateCellState state' = pure $ cell_state {state = state', pos = margolusShift (pos cell_state)}
+    rUS neighbour state = requestUpdateState neighbour readNeighbours writeNeighbours state
+    hUS neighbour state = handleUpdateState neighbour readNeighbours writeNeighbours state (rulesInteract rules)
+    updateCellState state' = pure $ cellState {state = state', pos = margolusShift (pos cellState)}
 
 requestUpdateState ::
   (NeighborChannels state -> Chan (InterCellMsg state)) ->
@@ -129,9 +129,9 @@ requestUpdateState ::
   NeighborChannels state ->
   state ->
   IO state
-requestUpdateState neighbor read_neighbours write_neighbours state = do
-  send (neighbor write_neighbours) (UpdateMyState state)
-  msg <- receive (neighbor read_neighbours)
+requestUpdateState neighbor readNeighbours writeNeighbours state = do
+  send (neighbor writeNeighbours) (UpdateMyState state)
+  msg <- receive (neighbor readNeighbours)
   case msg of
     UpdateMyState _ -> error "Expected YourNewState message, but got UpdateMyState message."
     YourNewState state' -> pure state'
@@ -143,12 +143,12 @@ handleUpdateState ::
   state ->
   ((state, state) -> (state, state)) ->
   IO state
-handleUpdateState neighbor read_neighbours write_neighbours state interaction = do
-  msg <- receive (neighbor read_neighbours)
+handleUpdateState neighbor readNeighbours writeNeighbours state interaction = do
+  msg <- receive (neighbor readNeighbours)
   case msg of
-    UpdateMyState neighbor_state -> do
-      let (state', neighbor_state') = interaction (state, neighbor_state)
-      send (neighbor write_neighbours) (YourNewState neighbor_state')
+    UpdateMyState neighborState -> do
+      let (state', neighborState') = interaction (state, neighborState)
+      send (neighbor writeNeighbours) (YourNewState neighborState')
       pure state'
     YourNewState _ -> error "Expected UpdateMyState message, but got YourNewState message."
 
