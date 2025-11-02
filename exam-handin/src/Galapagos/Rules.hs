@@ -110,7 +110,6 @@ newFinch params fid colour e =
       finchStrategyExp = e
     }
 
-
 -- A cell contains a random number generator and may also contain a finch.
 data CellState = CellState
   { cellFinch :: Maybe Finch,
@@ -144,36 +143,36 @@ reproduce params (cell1, cell2) =
     (Just f1, Nothing) -> (cell1, newCell cell2 f1)
     (Nothing, Just f2) -> (newCell cell1 f2, cell2)
   where
-    newCell cell other_finch =
+    newCell cell otherFinch =
       let (roll, r') = uniformR (1, invReproductionChance params) (cellRNG cell)
       in
         if 1 == roll then
           let (fid, r'') = uniform r'
-          in cell {cellRNG = r'', cellFinch = Just $ newFinch params fid (finchColour other_finch) (finchStrategyExp other_finch)}
+          in cell {cellRNG = r'', cellFinch = Just $ newFinch params fid (finchColour otherFinch) (finchStrategyExp otherFinch)}
         else cell {cellRNG = r'}
 
 meet :: Params -> (Finch, Finch) -> (Maybe Finch, Maybe Finch)
 meet params (a, b) =
   case (finchStrategy a, finchStrategy b) of
     (Free (MeetOp af), Free (MeetOp bf)) ->
-      let maybe_fa =
+      let maybeFa =
             case af $ finchID b of
               Free (GroomOp fa) -> Just (True, fa)
               Free (IgnoreOp fa) -> Just (False, fa)
               _ -> Nothing
-          maybe_fb =
+          maybeFb =
             case bf $ finchID a of
               Free (GroomOp fb) -> Just (True, fb)
               Free (IgnoreOp fb) -> Just (False, fb)
               _ -> Nothing
       in
-        case (maybe_fa, maybe_fb) of
-          (Just (groom_a, fa), Just (groom_b, fb)) ->
-            let (aDelta, bDelta) = payoff params groom_a groom_b
+        case (maybeFa, maybeFb) of
+          (Just (groomA, fa), Just (groomB, fb)) ->
+            let (aDelta, bDelta) = payoff params groomA groomB
             in
               (
-                Just (a {finchHP = min (maxHP params) (finchHP a + aDelta), finchStrategy = fa groom_b}),
-                Just (b {finchHP = min (maxHP params) (finchHP b + bDelta), finchStrategy = fb groom_a})
+                Just (a {finchHP = min (maxHP params) (finchHP a + aDelta), finchStrategy = fa groomB}),
+                Just (b {finchHP = min (maxHP params) (finchHP b + bDelta), finchStrategy = fb groomA})
               )
           (Nothing, Just _) -> (Nothing, Just b)
           (Just _, Nothing) -> (Just a, Nothing)
