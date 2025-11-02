@@ -19,6 +19,7 @@ module Galapagos.Rules
     age,
     kill,
     meet,
+    payoff
   )
 where
 
@@ -171,8 +172,8 @@ meet params (a, b) =
             let (aDelta, bDelta) = payoff params groom_a groom_b
             in
               (
-                Just (a {finchHP = max (maxHP params) (finchHP a + aDelta), finchStrategy = fa groom_b}),
-                Just (b {finchHP = max (maxHP params) (finchHP b + bDelta), finchStrategy = fb groom_a})
+                Just (a {finchHP = min (maxHP params) (finchHP a + aDelta), finchStrategy = fa groom_b}),
+                Just (b {finchHP = min (maxHP params) (finchHP b + bDelta), finchStrategy = fb groom_a})
               )
           (Nothing, Just _) -> (Nothing, Just b)
           (Just _, Nothing) -> (Just a, Nothing)

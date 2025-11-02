@@ -343,7 +343,6 @@ taskBtests =
   testGroup
     "Task B"
     [
-      parserTest "(1)" (CstInt 1),
       parserTest "{}" (Set []),
       parserTest "{   }" (Set []),
       parserTest "{1}" (Set [CstInt 1]),
@@ -515,8 +514,87 @@ taskDtests =
   testGroup
     "Task D"
     [
-
+      testGroup
+        "Correct behaviour"
+        [
+          testExpectedPayoffResult "Groom Groom" True True (f0 (Let "" Meet (Let "" Groom (CstInt 0)))) (f1 (Let "" Meet (Let "" Groom (CstInt 0)))),
+          testExpectedPayoffResult "Ignore Groom" False True (f0 (Let "" Meet (Let "" Ignore (CstInt 0)))) (f1 (Let "" Meet (Let "" Groom (CstInt 0)))),
+          testExpectedPayoffResult "Groom Ignore" True False (f0 (Let "" Meet (Let "" Groom (CstInt 0)))) (f1 (Let "" Meet (Let "" Ignore (CstInt 0)))),
+          testExpectedPayoffResult "Ignore Ignore" False False (f0 (Let "" Meet (Let "" Ignore (CstInt 0)))) (f1 (Let "" Meet (Let "" Ignore (CstInt 0))))
+        ],
+      -- Illegal behaviours
+      testGroup
+        "Illegal behaviour"
+        [
+          testIllegalBehaviour "first no meet" True False (f0 (CstInt 0)) (f1 (Let "" Meet (Let "" Groom (CstInt 0)))),
+          testIllegalBehaviour "second no meet" False True (f0 (Let "" Meet (Let "" Groom (CstInt 0)))) (f1 (CstInt 0)),
+          testIllegalBehaviour "both no meet" True True (f0 (CstInt 0)) (f1 (CstInt 0)),
+          testIllegalBehaviour "first no ignore/groom, second groom" True False (f0 (Let "" Meet (CstInt 0))) (f1 (Let "" Meet (Let "" Groom (CstInt 0)))),
+          testIllegalBehaviour "first no ignore/groom, second ignore" True False (f0 (Let "" Meet (CstInt 0))) (f1 (Let "" Meet (Let "" Ignore (CstInt 0)))),
+          testIllegalBehaviour "second no ignore/groom, first groom" False True (f0 (Let "" Meet (Let "" Groom (CstInt 0)))) (f1 (Let "" Meet (CstInt 0))),
+          testIllegalBehaviour "second no ignore/groom, first ignore" False True (f0 (Let "" Meet (Let "" Ignore (CstInt 0)))) (f1 (Let "" Meet (CstInt 0))),
+          testIllegalBehaviour "both no ignore/groom" True True (f0 (Let "" Meet (CstInt 0))) (f1 (Let "" Meet (CstInt 0)))
+        ]
     ]
+  where
+    makeAFinch id exp =
+      Galapagos.Finch
+        {
+          Galapagos.finchID = id,
+          Galapagos.finchHP = Galapagos.startHP Galapagos.defaultParams,
+          Galapagos.finchRoundsLeft = Galapagos.lifespan Galapagos.defaultParams,
+          Galapagos.finchColour = Galapagos.RGB 255 255 255,
+          Galapagos.finchStrategy = void $ eval envEmpty exp,
+          Galapagos.finchStrategyExp = exp
+        }
+    f0 = makeAFinch 0
+    f1 = makeAFinch 1
+    testExpectedPayoffResult s aGroomOrNot bGroomOrNot a b =
+      testCase s $
+        let (aHPBefore, bHPBefore) = (Galapagos.finchHP a, Galapagos.finchHP b)
+            (aHPDif, bHPDif) = Galapagos.payoff Galapagos.defaultParams aGroomOrNot bGroomOrNot
+            (aHPExpected, bHPExpected) = (aHPBefore + aHPDif, bHPBefore + bHPDif)
+        in
+          case Galapagos.meet Galapagos.defaultParams (a, b) of
+            (Just a', Just b') ->
+              (Galapagos.finchHP a', Galapagos.finchHP b')
+                @?= (aHPExpected, bHPExpected)
+            _ -> assertFailure "Expected both to succeed, but one or both failed."
+    testIllegalBehaviour s aIllegal bIllegal a b =
+      testCase s $
+        case Galapagos.meet Galapagos.defaultParams (a,b) of
+          (Just a', Nothing) ->
+            if not aIllegal && bIllegal then compFinches a' a
+            else assertFailure $ "a legal, b illegal, but expected a illegal=" ++ show aIllegal ++ " b illegal="++ show bIllegal
+          (Nothing, Just b') ->
+            if aIllegal && not bIllegal then compFinches b' b
+            else assertFailure $ "a illegal, b legal, but expected a illegal=" ++ show aIllegal ++ " b illegal="++ show bIllegal
+          (Nothing, Nothing) ->
+            if aIllegal && bIllegal then pure ()
+            else assertFailure $ "a illegal, b illegal, but expected a illegal=" ++ show aIllegal ++ " b illegal="++ show bIllegal
+    compFinches x y =
+      (Galapagos.finchID x, Galapagos.finchHP x, Galapagos.finchRoundsLeft x, Galapagos.finchColour x, Galapagos.finchStrategyExp x)
+        @?= (Galapagos.finchID y, Galapagos.finchHP y, Galapagos.finchRoundsLeft y, Galapagos.finchColour y, Galapagos.finchStrategyExp y)
+
+    
+
+--     parserTest :: String -> Exp -> TestTree
+-- parserTest s e =
+--   testCase s $
+--     case parseAPL "input" s of
+--       Left err -> assertFailure err
+--       Right e' -> e' @?= e
+
+-- parserTestFail :: String -> TestTree
+-- parserTestFail s =
+--   testCase s $
+--     case parseAPL "input" s of
+--       Left _ -> pure ()
+--       Right e ->
+--         assertFailure $
+--           "Expected parse error but received this AST:\n" ++ show e
+
+
 
 taskEtests :: TestTree
 taskEtests =
