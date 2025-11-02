@@ -576,33 +576,34 @@ taskDtests =
       (Galapagos.finchID x, Galapagos.finchHP x, Galapagos.finchRoundsLeft x, Galapagos.finchColour x, Galapagos.finchStrategyExp x)
         @?= (Galapagos.finchID y, Galapagos.finchHP y, Galapagos.finchRoundsLeft y, Galapagos.finchColour y, Galapagos.finchStrategyExp y)
 
-    
-
---     parserTest :: String -> Exp -> TestTree
--- parserTest s e =
---   testCase s $
---     case parseAPL "input" s of
---       Left err -> assertFailure err
---       Right e' -> e' @?= e
-
--- parserTestFail :: String -> TestTree
--- parserTestFail s =
---   testCase s $
---     case parseAPL "input" s of
---       Left _ -> pure ()
---       Right e ->
---         assertFailure $
---           "Expected parse error but received this AST:\n" ++ show e
-
-
-
 taskEtests :: TestTree
 taskEtests =
   testGroup
     "Task E"
     [ 
-      testProperty "Configuration Parser parses correctly" (property parsesConfigCorrectly)
+      testProperty "Configuration Parser Parses Correctly" (property parsesConfigCorrectly),
+      testGroup
+        "Colour tests"
+        [
+          -- Colours can be upper case letters also
+          let s = "height = 10 width = 10 strategy s.-1 #ABCDEF {groom}"
+              strat_name = "s.-1"
+              strat_colour = Galapagos.RGB 171 205 239
+              strat_exp = Groom
+          in galapagosParserTest s (defaultWithColor strat_name strat_colour strat_exp),
+          -- Non-Hex characters not accepted
+          galapagosParserTestFail "height = 10 width = 10 strategy s.-1 #gHiJkL {groom}"
+        ]
     ]
+  where
+    defaultWithColor strat_name strat_colour strat_exp =
+      Galapagos.Config
+      { Galapagos.cfgHeight = 10,
+        Galapagos.cfgWidth = 10,
+        Galapagos.cfgParams = Galapagos.defaultParams,
+        Galapagos.cfgStrategies =
+          [ ( strat_name, strat_colour, Groom)]
+      }
 
 taskFtests :: TestTree
 taskFtests =
