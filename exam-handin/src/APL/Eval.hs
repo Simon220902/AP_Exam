@@ -136,7 +136,7 @@ eval env (Without e1 e2) = do
   v2 <- eval env e2
   case (v1, v2) of
     (ValSet vs1, ValSet vs2)->
-      pure $ ValSet $ filter (`notElem` vs2) vs1 --makeSet $ filter (`notElem` vs2) vs1
+      pure $ ValSet $ filter (`notElem` vs2) vs1
     _ -> failure "Invalid operands to without"
 eval env (Elem e1 e2) = do
   v1 <- eval env e1

@@ -437,8 +437,12 @@ taskBtests =
       parserTest "{1}" (Set [CstInt 1]),
       parserTest "{1, 2}" (Set [CstInt 1, CstInt 2]),
       parserTest "{1, \\x->x*x, true, {2,3,4}}" (Set [CstInt 1, Lambda "x" (Mul (Var "x") (Var "x")), CstBool True, Set [CstInt 2, CstInt 3, CstInt 4]]),
-      parserTest "{1} union {2,3} without {3,4} union {5, 6} without {6,7}" (Union (Set [CstInt 1]) $ Without (Set [CstInt 2, CstInt 3]) $ Union (Set [CstInt 3, CstInt 4]) $ Without (Set [CstInt 5, CstInt 6]) (Set [CstInt 6, CstInt 7]))
-      -- Maybe do some property based tests? Maybe the print->parser property?
+      parserTest "{1} union {2,3} without {3,4} union {5, 6} without {6,7}" (Union (Set [CstInt 1]) $ Without (Set [CstInt 2, CstInt 3]) $ Union (Set [CstInt 3, CstInt 4]) $ Without (Set [CstInt 5, CstInt 6]) (Set [CstInt 6, CstInt 7])),
+      -- Test of each respective precedence (Relating to sets)
+      parserTest "1 elem {1,2,3} == 2 elem {1,2,3}" (Eql (Elem (CstInt 1) (Set [CstInt 1, CstInt 2, CstInt 3])) (Elem (CstInt 2) (Set [CstInt 1, CstInt 2, CstInt 3]))),
+      parserTest "{1,2,3} without {1,2} elem {{1}} union {{3}}" (Elem (Without (Set [CstInt 1, CstInt 2, CstInt 3]) (Set [CstInt 1, CstInt 2])) (Union (Set [Set [CstInt 1]]) (Set [Set [CstInt 3]]))),
+      parserTest "1 + 2 union 1 - 2" (Union (Add (CstInt 1) (CstInt 2)) (Sub (CstInt 1) (CstInt 2))),
+      parserTest "1 + 2 without 1 - 2" (Without (Add (CstInt 1) (CstInt 2)) (Sub (CstInt 1) (CstInt 2)))
     ]
 
 taskCtests :: TestTree
