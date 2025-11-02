@@ -1,5 +1,5 @@
 -- | Omnibus test suite grouped by which task each test applies to.
-module Tests (tests, parsesCorrectly) where
+module Tests (tests, parsesConfigCorrectly) where
 
 import APL.AST
 import APL.Eval
@@ -35,18 +35,7 @@ parserTestFail s =
         assertFailure $
           "Expected parse error but received this AST:\n" ++ show e
 
-
--- Property based testing for E
-
--- data Config = Config
---   { cfgHeight :: Int,
---     cfgWidth :: Int,
---     cfgParams :: Params,
---     cfgStrategies :: [(Name, Colour, Exp)]
---   }
---   deriving (Eq, Show)
-
-
+-- START OF Property based testing for E
 -- Prints Configuration, but ignores params and prints params list instead.
 data Param
   = StartHP Int
@@ -121,8 +110,8 @@ genConf = do
 instance Arbitrary ConfigAndString where
   arbitrary = genConf
 
-parsesCorrectly :: ConfigAndString -> Bool
-parsesCorrectly (ConfigAndString (conf, s)) =
+parsesConfigCorrectly :: ConfigAndString -> Bool
+parsesConfigCorrectly (ConfigAndString (conf, s)) =
   case parseGalapagos "input" s of
     Left _ -> False
     Right conf' -> conf' == conf
@@ -132,7 +121,7 @@ genStrategy = do
   r <- chooseInt (0,255)
   g <- chooseInt (0,255)
   b <- chooseInt (0,255)
-  exp <- pure Groom -- genExp 1
+  exp <- pure Groom
   strategy_name <- genStrategyName
   pure (strategy_name, Galapagos.RGB r g b, exp)
 
@@ -161,38 +150,6 @@ genStrategyName = do
   if name `elem` Galapagos.Parser.keywords
     then pure (name ++ "_")
     else pure name
-
-genExp :: Int -> Gen Exp
-genExp size =
-  frequency
-    [ (10, CstInt <$> chooseInteger (0, 100))
-    , (10, CstBool <$> arbitrary)
-    , (10, Add <$> genExp halfSize <*> genExp halfSize)
-    , (10, Sub <$> genExp halfSize <*> genExp halfSize)
-    , (10, Mul <$> genExp halfSize <*> genExp halfSize)
-    , (10, Div <$> genExp halfSize <*> genExp halfSize)
-    , (10, Pow <$> genExp halfSize <*> genExp halfSize)
-    , (10, Eql <$> genExp halfSize <*> genExp halfSize)
-    , (10, If <$> genExp thirdSize <*> genExp thirdSize <*> genExp thirdSize)
-    , (10, Var <$> genVName)
-    , (10, Let <$> genVName <*> genExp halfSize <*> genExp halfSize)
-    , (10, Lambda <$> genVName <*> genExp (size - 1))
-    , (10, Apply <$> genExp halfSize <*> genExp halfSize)
-    , (10, pure Meet)
-    , (10, pure Groom)
-    , (10, pure Ignore)
-    , (10,
-        do
-        k <- chooseInt (0, 5)
-        let kthSize = if k > 0 then (size-1) `div` k else 0
-        Set <$> vectorOf k (genExp kthSize))
-    , (10, Union <$> genExp halfSize <*> genExp halfSize)
-    , (10, Without <$> genExp halfSize <*> genExp halfSize)
-    , (10, Elem <$> genExp halfSize <*> genExp halfSize)
-    ]
-  where
-    halfSize = size `div` 2
-    thirdSize = size `div` 3
 
 -- Taken from Assignemnt 6
 parens :: String -> String
@@ -236,11 +193,12 @@ printExp (Set exps) =
 printExp Meet = "meet"
 printExp Groom = "groom"
 printExp Ignore = "ignore"
-printExp (Union e1 e2) = parens $ printExp e1 ++ " union " ++ printExp e2
-printExp (Without e1 e2) = parens $ printExp e1 ++ " without " ++ printExp e2
-printExp (Elem e1 e2) = parens $ printExp e1 ++ " elem " ++ printExp e2
+printExp (Union x y) = printBinOp "union" x y
+printExp (Without x y) = printBinOp "without" x y
+printExp (Elem x y) = printBinOp "elem" x y
 
--- End of property based testing for E
+-- END OF Property based testing for E
+
 galapagosParserTest :: String -> Galapagos.Config -> TestTree
 galapagosParserTest s e =
   testCase s $
@@ -451,7 +409,8 @@ taskCtests =
     "Task C"
     [ testCase "Smoothen(0)" $ testEquivalence smoothen 0,
       testCase "Smoothen(1)" $ testEquivalence smoothen 1,
-      testCase "Smoothen(2)" $ testEquivalence smoothen 2
+      testCase "Smoothen(2)" $ testEquivalence smoothen 2,
+      testCase "Smoothen(20)" $ testEquivalence smoothen 20
     ]
 
 taskDtests :: TestTree
@@ -465,7 +424,7 @@ taskEtests =
   testGroup
     "Task E"
     [ 
-      testProperty "Parser parses correctly" (property parsesCorrectly)
+      testProperty "Configuration Parser parses correctly" (property parsesConfigCorrectly)
     ]
 
 taskFtests :: TestTree
