@@ -25,7 +25,7 @@ where
 
 import APL.AST (Exp)
 import APL.Eval
-import APL.Monad (EvalM, EvalOp (..), FinchID, Free (..))
+import APL.Monad (EvalM, EvalOp (..), Free (..))
 import BlockAutomaton.Rules
 import System.Random (StdGen, mkStdGen, uniform, uniformR)
 import Prelude hiding (interact)

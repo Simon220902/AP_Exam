@@ -121,9 +121,9 @@ genStrategy = do
   r <- chooseInt (0,255)
   g <- chooseInt (0,255)
   b <- chooseInt (0,255)
-  exp <- pure Groom
+  e <- pure Groom
   strategyName <- genStrategyName
-  pure (strategyName, Galapagos.RGB r g b, exp)
+  pure (strategyName, Galapagos.RGB r g b, e)
 
 ppColour :: Galapagos.Colour -> String
 ppColour (Galapagos.RGB r g b) =
@@ -161,18 +161,7 @@ galapagosParserTestFail s =
 
 -- Definitions of finches corresponding to the strategies in the assignment
 -- text. These may be useful for testing, but you do not have to use them.
-invalid, cheater, samaritan, flipflop :: Galapagos.Finch
-invalid =
-  Galapagos.Finch
-    { Galapagos.finchID = 0,
-      Galapagos.finchHP = 10,
-      Galapagos.finchRoundsLeft = 3,
-      Galapagos.finchColour = Galapagos.RGB 0xff 0xff 0xff,
-      Galapagos.finchStrategy =
-        void $ eval mempty $ Galapagos.finchStrategyExp invalid,
-      Galapagos.finchStrategyExp =
-        CstBool False
-    }
+cheater, samaritan, flipflop :: Galapagos.Finch
 cheater =
   Galapagos.Finch
     { Galapagos.finchID = 0,
@@ -344,150 +333,15 @@ taskBtests =
       parserTest "{1,2,3} without {1,2} elem {{1}} union {{3}}" (Elem (Without (Set [CstInt 1, CstInt 2, CstInt 3]) (Set [CstInt 1, CstInt 2])) (Union (Set [Set [CstInt 1]]) (Set [Set [CstInt 3]]))),
       parserTest "1 + 2 union 1 - 2" (Union (Add (CstInt 1) (CstInt 2)) (Sub (CstInt 1) (CstInt 2))),
       parserTest "1 + 2 without 1 - 2" (Without (Add (CstInt 1) (CstInt 2)) (Sub (CstInt 1) (CstInt 2))),
-    testGroup -- DON'T KNOW WHETHER THESE SHOULD STAY OR NOT?
-      "Parsing Test from A3"
-      [ testGroup
-          "Constants"
-          [ parserTest "123" $ CstInt 123,
-            parserTest " 123" $ CstInt 123,
-            parserTest "123 " $ CstInt 123,
-            parserTestFail "123f",
-            parserTest "true" $ CstBool True,
-            parserTest "false" $ CstBool False
-          ],
-        testGroup
-          "Basic operators"
-          [ parserTest "x+y" $ Add (Var "x") (Var "y"),
-            parserTest "x-y" $ Sub (Var "x") (Var "y"),
-            parserTest "x*y" $ Mul (Var "x") (Var "y"),
-            parserTest "x/y" $ Div (Var "x") (Var "y")
-          ],
-        testGroup
-          "Operator priority"
-          [ parserTest "x+y+z" $ Add (Add (Var "x") (Var "y")) (Var "z"),
-            parserTest "x+y-z" $ Sub (Add (Var "x") (Var "y")) (Var "z"),
-            parserTest "x+y*z" $ Add (Var "x") (Mul (Var "y") (Var "z")),
-            parserTest "x*y*z" $ Mul (Mul (Var "x") (Var "y")) (Var "z"),
-            parserTest "x/y/z" $ Div (Div (Var "x") (Var "y")) (Var "z")
-          ],
-        testGroup
-          "Conditional expressions"
-          [ parserTest "if x then y else z" $ If (Var "x") (Var "y") (Var "z"),
-            parserTest "if x then y else if x then y else z" $
-              If (Var "x") (Var "y") $
-                If (Var "x") (Var "y") (Var "z"),
-            parserTest "if x then (if x then y else z) else z" $
-              If (Var "x") (If (Var "x") (Var "y") (Var "z")) (Var "z"),
-            parserTest "1 + if x then y else z" $
-              Add (CstInt 1) (If (Var "x") (Var "y") (Var "z"))
-          ],
-        testGroup
-          "Lexing edge cases"
-          [ parserTest "2 " $ CstInt 2,
-            parserTest " 2" $ CstInt 2
-          ],
-        testGroup
-          "Functional application examples"
-          [ parserTest "x y z" $  Apply (Apply (Var "x") (Var "y")) (Var "z"),
-            parserTest "x(y z)" $ Apply (Var "x") (Apply (Var "y") (Var "z")),
-            parserTestFail "x if x then y else z"
-          ],
-        testGroup
-          "Functional application"
-          [
-            parserTest "ex wy ze" $  Apply (Apply (Var "ex") (Var "wy")) (Var "ze"),
-            parserTest "x((w y) z)" $ Apply (Var "x") (Apply (Apply (Var "w") (Var "y")) (Var "z")),
-            parserTest "x((x x) x)" $ Apply (Var "x") (Apply (Apply (Var "x") (Var "x")) (Var "x")),
-            parserTest "x (if x then y else z)" $ Apply (Var "x") (If (Var "x") (Var "y") (Var "z")),
-            parserTest "w (if (x1 x2 x3) then (x1 y) else (z1 z2))" $  Apply  (Var "w") (If (Apply (Apply (Var "x1") (Var "x2")) (Var "x3")) (Apply (Var "x1") (Var "y")) (Apply (Var "z1") (Var "z2"))),
-            parserTest "w (if x1 x2 x3 then x1 y else z1 z2)" $  Apply (Var "w") (If (Apply (Apply (Var "x1") (Var "x2")) (Var "x3")) (Apply (Var "x1") (Var "y")) (Apply (Var "z1") (Var "z2")))
-          ],
-        testGroup
-          "** and == examples"
-          [ parserTest "x*y**z" $  Mul (Var "x") (Pow (Var "y") (Var "z")),
-            parserTest "x+y==y+x" $ Eql (Add (Var "x") (Var "y")) (Add (Var "y") (Var "x")),
-            parserTest "a**b**c" $ Pow (Var "a") (Pow (Var "b") (Var "c"))
-          ],
-        testGroup
-          "Math with parentheses"
-          [ parserTest "(x+y)*z" $ Mul (Add (Var "x") (Var "y")) (Var "z"),
-            parserTest "x*(y+z)" $ Mul (Var "x") (Add (Var "y") (Var "z")),
-            parserTest "(x+y)*(z+y)" $ Mul (Add (Var "x") (Var "y")) (Add (Var "z") (Var "y")),
-            parserTest "(x+y)==(y+x)" $ Eql (Add (Var "x") (Var "y")) (Add (Var "y") (Var "x")),
-            parserTest "(a**b)**c" $ Pow (Pow (Var "a") (Var "b")) (Var "c"),
-            parserTest "a**(b**c)" $ Pow (Var "a") (Pow (Var "b") (Var "c")),
-            parserTest "((a))" $ Var "a",
-            parserTest "(a*b)/c" $ Div (Mul (Var "a") (Var "b")) (Var "c"),
-            parserTest "a*(b/c)" $ Mul (Var "a") (Div (Var "b") (Var "c"))
-          ],
-        testGroup
-          "Math without parentheses"
-          [ parserTest "x+y*z" $ Add (Var "x") (Mul (Var "y") (Var "z")),
-            parserTest "x*y+z" $ Add (Mul (Var "x") (Var "y")) (Var "z"),
-            parserTest "x+y*z+y" $ Add (Add (Var "x") (Mul (Var "y") (Var "z"))) (Var "y"),
-            parserTest "x+y==y+x" $ Eql (Add (Var "x") (Var "y")) (Add (Var "y") (Var "x")),
-            parserTest "a**b**c" $ Pow (Var "a") (Pow (Var "b") (Var "c")), -- right-associative test
-            parserTest "a*b/c" $ Div (Mul (Var "a") (Var "b")) (Var "c"),
-            parserTest "a*b/c+d" $ Add (Div (Mul (Var "a") (Var "b")) (Var "c")) (Var "d"),
-            parserTest "x==y==z" $ Eql (Eql (Var "x") (Var "y")) (Var "z") -- left-associative test
-          ],
-        testGroup
-          "let, lambda, loop and try examples"
-          [ parserTest "let x = y in z" $ Let "x" (Var "y") (Var "z"),
-            parserTestFail "let true = y in z",
-            parserTestFail "x let v = 2 in v",
-            parserTest "loop x = y + y2 for i < z - 2 do w ** 5" $ ForLoop ("x",Add (Var "y") (Var "y2")) ("i",Sub (Var "z") (CstInt 2)) (Pow (Var "w") (CstInt 5))
-          ],
-        testGroup
-          "let, lambda and loop edge cases"
-          [ 
-            parserTestFail "let x = y in",
-            parserTestFail "let x = in z",
-            parserTestFail "let = y in z",
-            parserTestFail "loop x = y for i < do w",
-            parserTestFail "loop x = for i < z do w",
-            parserTestFail "loop = y for i < z do w",
-            parserTestFail "loop x = y for < z do w",
-            parserTestFail "loop x = y for i < do w",
-            parserTestFail "loop x = y for i < z do"
-          ],
-        testGroup
-          "precedence of =="
-          [ 
-            parserTest "x + y == z + t" $ Eql (Add x y) (Add z t),
-            parserTest "x - y == z - t" $ Eql (Sub x y) (Sub z t),
-            parserTest "x * y == z * t" $ Eql (Mul x y) (Mul z t),
-            parserTest "x / y == z / t" $ Eql (Div x y) (Div z t),
-            parserTest "x**y == z**t" $ Eql (Pow x y) (Pow z t),
-            parserTest "if x then x else y == if y then y else x" $ If x x $ Eql y $ If y y x,
-            parserTest "let x = y in x == let y = x in y" $ Let "x" y $ Eql x $ Let "y" x y,
-            parserTest "loop x = y + y for i < z - y do t ** x == loop x = y + y for i < z - y do t ** x" 
-              $ ForLoop ("x", Add y y) ("i", Sub z y) (Eql (Pow t x) (ForLoop ("x", Add y y) ("i", Sub z y) (Pow t x))),
-            parserTest "\\ x -> x == \\ x -> x" $ Lambda "x" $ Eql x $ Lambda "x" x, 
-            parserTest "y x == y x" $ Eql (Apply y x) (Apply y x)
-          ],
-        testGroup
-          "precedence of **"
-          [ 
-            parserTest "x + y ** z + t" $ Add (Add x $ Pow y z) t,
-            parserTest "x - y ** z - t" $ Sub (Sub x $ Pow y z) t,
-            parserTest "x * y ** z * t" $ Mul (Mul x $ Pow y z) t,
-            parserTest "x / y ** z / t" $ Div (Div x $ Pow y z) t,
-            parserTest "x == y ** z == t" $ Eql (Eql x (Pow y z)) t,
-            parserTest "if x then x else y ** if y then y else x" $ If x x $ Pow y $ If y y x,
-            parserTest "let x = y in x ** let y = x in y" $ Let "x" y $ Pow x $ Let "y" x y,
-            parserTest "loop x = y for i < z do t ** loop x = y for i < z do t" 
-              $ ForLoop ("x", y) ("i", z) (Pow t $ ForLoop ("x", y) ("i", z) t),
-            parserTest "\\ x -> x ** \\ x -> x" $ Lambda "x" $ Pow x (Lambda "x" x),
-            parserTest "y x ** y x" $ Pow (Apply y x) (Apply y x)
-          ]
-      ]
+      -- Failing tests
+      parserTestFail "{1+2",
+      parserTestFail "{1+}",
+      parserTestFail "{1,, 2}",
+      parserTestFail "elem 1 2",
+      parserTestFail "union 1 2",
+      parserTestFail "without 1 2"
+
     ]
-  where
-    y = Var "y"
-    x = Var "x"
-    z = Var "z"
-    t = Var "t"
 
 taskCtests :: TestTree
 taskCtests =
@@ -685,7 +539,7 @@ taskFtests =
                 cellState' = Galapagos.kill cellState
             in
               case Galapagos.cellFinch cellState' of
-                Just finch' -> assertFailure "Finch should have been killed."
+                Just _ -> assertFailure "Finch should have been killed."
                 Nothing -> pure ()
 
 

@@ -8,11 +8,8 @@ where
 
 import BlockAutomaton.Rules
 import Control.Concurrent
-import Control.Monad (forM, forever, replicateM, when, forM_)
+import Control.Monad (forM, forever, forM_)
 import GenServer
-import Control.Exception (MaskingState)
-import BlockAutomaton.Rules (margolusShift, Rules (rulesObserve, rulesInteract, rulesInitial))
-import Control.Concurrent (newChan)
 
 type AutomatonState obs = [[Cell obs]]
 
@@ -44,9 +41,9 @@ startAutomaton rules height width = do
     positions = map (\i -> map (\j -> (i, j)) [0 .. width - 1]) [0 .. height - 1]
     margolusPos = map (map margolusInitial) positions
     states = map (map (rulesInitial rules)) positions
-    cellStates = map (map (\(mpos, state) -> CellState {state = state, pos=mpos})) (zipWith zip margolusPos states)
+    cellStates = map (map (\(mpos, s) -> CellState {state = s, pos=mpos})) (zipWith zip margolusPos states)
     cells readWriteChannels =
-      forM (zipWith zip readWriteChannels cellStates) (`forM` (\((read,write), cellState) -> Cell <$> spawn (\chan -> loop cellState (handleMsgCell chan read write rules))))
+      forM (zipWith zip readWriteChannels cellStates) (`forM` (\((readChannel,writeChannel), cellState) -> Cell <$> spawn (\chan -> loop cellState (handleMsgCell chan readChannel writeChannel rules))))
     indexWrap :: (Int, Int) -> [[a]] -> a
     indexWrap (i,j) c =
       let i' = if i < 0 then length c + i else i `mod` length c
@@ -119,8 +116,8 @@ handleMsgCell automatonInput readNeighbours writeNeighbours rules cellState = do
       send obsChan $ rulesObserve rules (state cellState)
       pure cellState
   where
-    rUS neighbour state = requestUpdateState neighbour readNeighbours writeNeighbours state
-    hUS neighbour state = handleUpdateState neighbour readNeighbours writeNeighbours state (rulesInteract rules)
+    rUS neighbour s = requestUpdateState neighbour readNeighbours writeNeighbours s
+    hUS neighbour s = handleUpdateState neighbour readNeighbours writeNeighbours s (rulesInteract rules)
     updateCellState state' = pure $ cellState {state = state', pos = margolusShift (pos cellState)}
 
 requestUpdateState ::
@@ -129,8 +126,8 @@ requestUpdateState ::
   NeighborChannels state ->
   state ->
   IO state
-requestUpdateState neighbor readNeighbours writeNeighbours state = do
-  send (neighbor writeNeighbours) (UpdateMyState state)
+requestUpdateState neighbor readNeighbours writeNeighbours s = do
+  send (neighbor writeNeighbours) (UpdateMyState s)
   msg <- receive (neighbor readNeighbours)
   case msg of
     UpdateMyState _ -> error "Expected YourNewState message, but got UpdateMyState message."
@@ -143,11 +140,11 @@ handleUpdateState ::
   state ->
   ((state, state) -> (state, state)) ->
   IO state
-handleUpdateState neighbor readNeighbours writeNeighbours state interaction = do
+handleUpdateState neighbor readNeighbours writeNeighbours s interaction = do
   msg <- receive (neighbor readNeighbours)
   case msg of
     UpdateMyState neighborState -> do
-      let (state', neighborState') = interaction (state, neighborState)
+      let (state', neighborState') = interaction (s, neighborState)
       send (neighbor writeNeighbours) (YourNewState neighborState')
       pure state'
     YourNewState _ -> error "Expected UpdateMyState message, but got YourNewState message."
