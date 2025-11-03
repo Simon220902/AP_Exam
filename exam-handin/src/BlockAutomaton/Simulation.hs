@@ -1,4 +1,4 @@
-module BlockAutomaton.Simulation (Grid, initialGrid, stepGrid, observeGrid, gridIndex) where
+module BlockAutomaton.Simulation (Grid, initialGrid, stepGrid, observeGrid) where
 
 import BlockAutomaton.Rules
 
